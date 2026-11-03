@@ -1,0 +1,151 @@
+/* Panel lateral estilo iOS. Conserva el color de acento que elige cada usuario. */
+
+.hp-app-shell .hp-sidebar { box-shadow: none; }
+.hp-app-shell .hp-shell__main { transition: margin-left .22s ease; }
+.hp-app-shell .hp-sidebar { transition: width .22s ease, transform var(--hp-motion), box-shadow var(--hp-motion); }
+
+/* ── Marca ── */
+.hp-app-shell .hp-sidebar__brand { min-height: 0; padding: 16px 14px 10px; border: 0; }
+.hp-app-shell .hp-brand__mark { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; background: var(--hp-primary); box-shadow: none; font-size: 16px; }
+.hp-app-shell .hp-brand__copy strong { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+
+/* ── Accesos rápidos ── */
+.sb-quick { display: flex; gap: 8px; padding: 2px 14px 10px; }
+body.hp-app-shell .hp-sidebar .sb-quick__main,
+body.hp-app-shell .hp-sidebar .sb-quick__alt { display: inline-flex; align-items: center; justify-content: center; height: 38px; border-radius: 12px; font-size: 14px; font-weight: 600; transition: filter .15s; }
+body.hp-app-shell .hp-sidebar .sb-quick__main { flex: 1; min-width: 0; gap: 7px; background: var(--hp-primary); color: #fff !important; white-space: nowrap; }
+body.hp-app-shell .hp-sidebar .sb-quick__alt { flex: 0 0 38px; background: rgba(255, 255, 255, .1); color: #fff !important; font-size: 16px; }
+body.hp-app-shell .hp-sidebar :is(.sb-quick__main, .sb-quick__alt):hover { filter: brightness(1.15); }
+
+/* ── Buscador ── */
+.sb-search { position: relative; display: block; margin: 0 14px 8px; }
+.sb-search > i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, .5); font-size: 13px; pointer-events: none; }
+body.hp-app-shell .hp-sidebar .sb-search input { width: 100%; height: 34px; min-height: 0; padding: 0 52px 0 32px !important; border: 0 !important; border-radius: 10px !important; outline: 0; background: rgba(255, 255, 255, .09) !important; box-shadow: none !important; color: #fff !important; font-size: 14px; }
+.sb-search input::placeholder { color: rgba(255, 255, 255, .5); }
+.sb-search input::-webkit-search-cancel-button { display: none; }
+body.hp-app-shell .hp-sidebar .sb-search input:focus { background: rgba(255, 255, 255, .15) !important; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25) !important; }
+.sb-search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, .12); box-shadow: none; color: rgba(255, 255, 255, .6); font-family: inherit; font-size: 10.5px; pointer-events: none; }
+.sb-search input:focus ~ kbd, .sb-search input:not(:placeholder-shown) ~ kbd { display: none; }
+@media (hover: none) { .sb-search kbd { display: none; } }
+
+/* ── Lista ── */
+.hp-app-shell .hp-sidebar__nav { padding: 2px 10px 12px; }
+.hp-app-shell .hp-nav-heading { margin: 16px 8px 4px; color: rgba(255, 255, 255, .5); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.hp-app-shell .hp-nav-heading:first-child { margin-top: 4px; }
+.hp-app-shell .hp-nav-group { margin: 0; }
+
+body.hp-app-shell .hp-sidebar .hp-nav-link { min-height: 40px; gap: 10px; margin: 1px 0; padding: 5px 8px; border-radius: 11px; color: rgba(255, 255, 255, .88) !important; font-size: 14.5px; font-weight: 500; box-shadow: none; transform: none; }
+body.hp-app-shell .hp-sidebar .hp-nav-link::before,
+body.hp-app-shell .hp-sidebar .hp-nav-link::after { display: none !important; }
+body.hp-app-shell .hp-sidebar .hp-nav-link:hover,
+body.hp-app-shell .hp-sidebar .hp-nav-link--parent:focus-visible { background: rgba(255, 255, 255, .08); color: #fff !important; }
+body.hp-app-shell .hp-sidebar .hp-nav-link--parent { cursor: pointer; }
+body.hp-app-shell .hp-sidebar .hp-nav-group.is-active > .hp-nav-link--parent,
+body.hp-app-shell .hp-sidebar .hp-nav-group.is-active > .hp-nav-link--parent:hover { background: transparent; color: #fff !important; font-weight: 600; }
+body.hp-app-shell .hp-sidebar .hp-nav-group.is-active > .hp-nav-link--parent:hover { background: rgba(255, 255, 255, .08); }
+.hp-app-shell .hp-nav-link__label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Iconos en cuadritos de color, como Ajustes del iPhone */
+.sb-ic { position: relative; width: 28px; height: 28px; flex: 0 0 28px; display: inline-grid; place-items: center; border-radius: 8px; color: #fff; font-size: 14px; }
+.sb-ic--accent { background: var(--hp-primary); }
+.sb-ic--green { background: #34c759; }
+.sb-ic--blue { background: #007aff; }
+.sb-ic--purple { background: #af52de; }
+.sb-ic--orange { background: #ff9500; }
+.sb-ic--teal { background: #30b0c7; }
+.sb-ic--pink { background: #ff2d55; }
+.sb-ic--indigo { background: #5856d6; }
+.sb-ic--red { background: #ff3b30; }
+.sb-ic--gray { background: #8e8e93; }
+
+.sb-chev { flex: 0 0 auto; color: rgba(255, 255, 255, .4); font-size: 11px; transition: transform .2s ease; }
+.hp-nav-group.is-open > .hp-nav-link--parent .sb-chev { transform: rotate(90deg); }
+
+/* Plegado */
+.hp-app-shell .hp-nav-submenu { display: grid; grid-template-rows: 0fr; margin: 0; padding: 0; transition: grid-template-rows .2s ease; }
+.hp-app-shell .hp-nav-group.is-open > .hp-nav-submenu { grid-template-rows: 1fr; }
+.sb-sub { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility .2s; }
+.hp-nav-group.is-open .sb-sub { visibility: visible; }
+.sb-sub__title { display: none; }
+
+/* Opciones internas: solo texto, alineado con el nombre del grupo */
+body.hp-app-shell .hp-sidebar .hp-nav-link--child { min-height: 34px; padding: 4px 8px 4px 46px; color: rgba(255, 255, 255, .68) !important; font-size: 14px; font-weight: 400; }
+body.hp-app-shell .hp-sidebar .hp-nav-link--child:hover { color: #fff !important; }
+
+/* Pantalla actual: píldora con el color de acento */
+body.hp-app-shell .hp-sidebar .hp-nav-link.is-current,
+body.hp-app-shell .hp-sidebar .hp-nav-link.is-current:hover { background: var(--hp-primary); color: #fff !important; font-weight: 600; }
+
+/* Avisos */
+.hp-app-shell .hp-menu-badge { flex: 0 0 auto; min-width: 20px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.35; text-align: center; }
+.hp-app-shell .hp-menu-badge--secondary { background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .65); }
+.hp-app-shell .hp-menu-badge--warning { background: #ff9500; color: #fff; }
+.hp-app-shell .hp-menu-badge--danger { background: #ff3b30; color: #fff; }
+.hp-app-shell .hp-menu-badge--info { background: #007aff; color: #fff; }
+.hp-app-shell .hp-menu-badge--success { background: #34c759; color: #fff; }
+
+.sb-empty { margin: 16px 8px; color: rgba(255, 255, 255, .5); font-size: 14px; text-align: center; }
+
+/* Búsqueda activa: los grupos se abren sin animación */
+.hp-sidebar.is-searching .hp-nav-submenu { grid-template-rows: 1fr; transition: none; }
+.hp-sidebar.is-searching .sb-sub { visibility: visible; transition: none; }
+.hp-sidebar.is-searching .sb-chev { display: none; }
+.hp-sidebar [data-sb-hidden] { display: none !important; }
+
+/* ── Usuario ── */
+.sb-user { display: flex; align-items: center; gap: 4px; margin: 0 10px; padding: 8px 0 10px; border-top: 1px solid rgba(255, 255, 255, .09); }
+.sb-user form { margin: 0; }
+body.hp-app-shell .hp-sidebar .sb-user__link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 11px; color: #fff !important; }
+body.hp-app-shell .hp-sidebar .sb-user__link:hover,
+body.hp-app-shell .hp-sidebar .sb-user__link.is-current { background: rgba(255, 255, 255, .08); }
+.sb-user__avatar { position: relative; width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--hp-primary); color: #fff; font-size: 13px; font-weight: 700; }
+.sb-user__avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sb-user__copy { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.sb-user__copy strong { overflow: hidden; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.sb-user__copy small { overflow: hidden; color: rgba(255, 255, 255, .55); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+body.hp-app-shell .hp-sidebar .sb-user__out { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: rgba(255, 255, 255, .6); font-size: 16px; }
+body.hp-app-shell .hp-sidebar .sb-user__out:hover { background: rgba(255, 59, 48, .2); color: #ff6b63; }
+
+/* ── Modo compacto (solo escritorio): iconos y menú flotante ── */
+@media (min-width: 992px) {
+    html[data-hp-sidebar="compact"] { --hp-sidebar-width: 68px; }
+    html[data-hp-sidebar="compact"] .hp-brand__copy,
+    html[data-hp-sidebar="compact"] .sb-quick__main span,
+    html[data-hp-sidebar="compact"] .sb-quick__alt,
+    html[data-hp-sidebar="compact"] .hp-nav-link--parent > .hp-nav-link__label,
+    html[data-hp-sidebar="compact"] .hp-nav-link--single > .hp-nav-link__label,
+    html[data-hp-sidebar="compact"] .hp-nav-link--parent > .hp-menu-badge,
+    html[data-hp-sidebar="compact"] .hp-nav-link--single > .hp-menu-badge,
+    html[data-hp-sidebar="compact"] .sb-chev,
+    html[data-hp-sidebar="compact"] .sb-search,
+    html[data-hp-sidebar="compact"] .sb-user__copy,
+    html[data-hp-sidebar="compact"] .sb-user form { display: none; }
+    html[data-hp-sidebar="compact"] .hp-sidebar__brand { justify-content: center; padding-inline: 0; }
+    html[data-hp-sidebar="compact"] .sb-quick { padding-inline: 15px; }
+    html[data-hp-sidebar="compact"] .hp-sidebar .sb-quick__main { flex: 0 0 38px; }
+    html[data-hp-sidebar="compact"] .hp-sidebar__nav { padding-inline: 10px; }
+    html[data-hp-sidebar="compact"] .hp-nav-heading { height: 1px; margin: 10px 8px; overflow: hidden; background: rgba(255, 255, 255, .1); color: transparent; }
+    html[data-hp-sidebar="compact"] .hp-nav-heading:first-child { display: none; }
+    html[data-hp-sidebar="compact"] body.hp-app-shell .hp-sidebar .hp-nav-link--parent,
+    html[data-hp-sidebar="compact"] body.hp-app-shell .hp-sidebar .hp-nav-link--single { justify-content: center; padding-inline: 0; }
+    html[data-hp-sidebar="compact"] .hp-nav-group.is-active > .hp-nav-link--parent { background: rgba(255, 255, 255, .12) !important; }
+
+    /* Punto de aviso sobre el icono cuando no se ve el número */
+    html[data-hp-sidebar="compact"] .hp-nav-link--parent:has(.hp-menu-badge:not(.hp-menu-badge--secondary)) .sb-ic::after { content: ""; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border: 2px solid var(--hp-sidebar-bg); border-radius: 50%; background: #ff3b30; }
+
+    /* Menú flotante del grupo */
+    html[data-hp-sidebar="compact"] .hp-nav-submenu { display: none; }
+    html[data-hp-sidebar="compact"] .hp-nav-group.is-flyout > .hp-nav-submenu { position: fixed; z-index: 1060; left: 68px; top: var(--sb-fly-top, 80px); display: block; padding-left: 8px; }
+    html[data-hp-sidebar="compact"] .hp-nav-group.is-flyout .sb-sub { width: 230px; padding: 8px; overflow: visible; visibility: visible; border-radius: 14px; background: var(--hp-sidebar-bg); box-shadow: 0 14px 40px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .08); }
+    html[data-hp-sidebar="compact"] .sb-sub__title { display: block; padding: 4px 8px 6px; color: #fff; font-size: 13px; font-weight: 600; }
+    html[data-hp-sidebar="compact"] body.hp-app-shell .hp-sidebar .hp-nav-link--child { padding-left: 8px; }
+}
+
+@media (max-width: 991.98px) {
+    /* En móvil el panel ocupa su ancho normal aunque esté guardado el modo compacto */
+    .hp-app-shell .hp-sidebar { width: min(300px, 86vw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hp-app-shell .hp-nav-submenu, .hp-app-shell .hp-sidebar, .hp-app-shell .hp-shell__main, .sb-chev { transition: none !important; }
+}

@@ -1,0 +1,338 @@
+/*
+ * CineEstación · Tema iOS
+ * -----------------------
+ * Capa global que se carga al final del layout. Da a todas las pantallas el lenguaje visual de iOS:
+ *   - fondo "system grouped background" (gris claro) con tarjetas blancas muy redondeadas;
+ *   - colores del sistema de Apple para estados (azul, verde, naranja, rojo, morado, índigo, teal);
+ *   - iconos dentro de "squircles" de color con glifo blanco, como en Ajustes;
+ *   - botones tipo píldora (rellenos o "tinted"), campos con fondo gris sin borde, controles segmentados.
+ * El color de acento que elige cada usuario (Apariencia) se respeta como color principal.
+ */
+
+/* ───────────── Tokens: neutrales y colores del sistema ───────────── */
+html:root:not([data-hp-theme="dark"]) {
+    --hp-body-bg: #f2f2f7;
+    --hp-surface: #ffffff;
+    --hp-surface-2: #f2f2f7;
+    --hp-ink: #1c1c1e;
+    --hp-muted: #8e8e93;
+    --hp-border: rgba(60, 60, 67, .12);
+    --hp-success: #34c759; --hp-success-rgb: 52, 199, 89; --hp-success-soft: rgba(52, 199, 89, .14);
+    --hp-danger: #ff3b30; --hp-danger-rgb: 255, 59, 48; --hp-danger-soft: rgba(255, 59, 48, .12);
+    --hp-warning: #ff9500; --hp-warning-rgb: 255, 149, 0; --hp-warning-soft: rgba(255, 149, 0, .14);
+    --hp-info: #007aff; --hp-info-rgb: 0, 122, 255; --hp-info-soft: rgba(0, 122, 255, .12);
+    --ios-fill: rgba(118, 118, 128, .12);
+    --ios-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .05);
+}
+html:root[data-hp-theme="dark"] {
+    --hp-body-bg: #000000;
+    --hp-surface: #1c1c1e;
+    --hp-surface-2: #2c2c2e;
+    --hp-ink: #ffffff;
+    --hp-muted: #98989f;
+    --hp-border: rgba(84, 84, 88, .55);
+    --hp-success: #30d158; --hp-success-rgb: 48, 209, 88; --hp-success-soft: rgba(48, 209, 88, .18);
+    --hp-danger: #ff453a; --hp-danger-rgb: 255, 69, 58; --hp-danger-soft: rgba(255, 69, 58, .18);
+    --hp-warning: #ff9f0a; --hp-warning-rgb: 255, 159, 10; --hp-warning-soft: rgba(255, 159, 10, .18);
+    --hp-info: #0a84ff; --hp-info-rgb: 10, 132, 255; --hp-info-soft: rgba(10, 132, 255, .18);
+    --ios-fill: rgba(118, 118, 128, .24);
+    --ios-shadow: none;
+}
+html:root {
+    --ios-blue: #007aff; --ios-green: #34c759; --ios-orange: #ff9500; --ios-red: #ff3b30;
+    --ios-purple: #af52de; --ios-indigo: #5856d6; --ios-teal: #30b0c7; --ios-pink: #ff2d55;
+    --ios-yellow: #ffcc00; --ios-gray: #8e8e93;
+    --ios-radius: 18px;
+    --ios-radius-sm: 12px;
+}
+
+body.hp-app-shell {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -.005em;
+}
+body.hp-app-shell .hp-main table,
+body.hp-app-shell .hp-main .num { font-variant-numeric: tabular-nums; }
+
+/* ───────────── Títulos de página ("Large Title") ───────────── */
+body.hp-app-shell .hp-main :is(.page-title, .rooms-heading h1, .kx-header h1, .mv-title, .pf-title, .svc-title, .alq-edit-title) {
+    color: var(--hp-ink) !important;
+    font-size: 28px !important;
+    font-weight: 700 !important;
+    letter-spacing: -.025em !important;
+    background: none !important;
+    -webkit-text-fill-color: currentColor !important;
+}
+body.hp-app-shell .hp-main :is(.page-subtitle, .rooms-heading p, .kx-header p, .mv-sub, .pf-sub) {
+    color: var(--hp-muted) !important;
+    font-size: 15px !important;
+    font-weight: 400 !important;
+}
+body.hp-app-shell .hp-main .rooms-eyebrow { display: none; }
+
+/* ───────────── Tarjetas: blancas, muy redondeadas, sombra suave, sin borde ───────────── */
+body.hp-app-shell .hp-main :is(.card, .card-modern, .card-main, .kx-card, .room-card, .room-overview, .pf-card, .svc-card, .alq-panel, .modern-card, .small-box, .alq-kpi, .mv-stat, .pd-stat, .user-stat, .kx-stat, .card-stat, .dsh-panel) {
+    border: 0 !important;
+    border-radius: var(--ios-radius) !important;
+    background: var(--hp-surface) !important;
+    background-image: none !important;
+    box-shadow: var(--ios-shadow) !important;
+}
+html[data-hp-theme="dark"] body.hp-app-shell .hp-main :is(.card, .card-modern, .card-main, .kx-card, .room-card, .room-overview, .pf-card, .svc-card, .alq-panel, .small-box, .alq-kpi, .mv-stat, .pd-stat, .user-stat, .kx-stat, .card-stat, .dsh-panel) {
+    border: 1px solid var(--hp-border) !important;
+}
+body.hp-app-shell .hp-main :is(.room-card, .mv-stat, .pd-stat, .user-stat):hover { transform: none !important; }
+body.hp-app-shell .hp-main :is(a.mv-stat, a.pd-stat, a.user-stat, a.dsh-kpi):active { transform: scale(.98) !important; }
+
+body.hp-app-shell .hp-main :is(.card-header-modern, .card-header-custom, .card-header) {
+    background: transparent !important;
+    border-bottom: 1px solid var(--hp-border) !important;
+}
+body.hp-app-shell .hp-main :is(.card-header-custom .title-section, .card-header .card-title) {
+    color: var(--hp-ink) !important;
+    font-size: 17px !important;
+    font-weight: 600 !important;
+}
+
+/* Encabezados con degradado → limpios */
+body.hp-app-shell .hp-main :is(.bg-primary-gradient, [class*="bg-gradient-"]) { background: transparent !important; color: var(--hp-ink) !important; }
+body.hp-app-shell .hp-main .bg-primary-gradient :is(.text-white, .card-title) { color: var(--hp-ink) !important; }
+
+/* Indicadores de colores antiguos → tarjeta blanca + cifra grande */
+body.hp-app-shell .hp-main :is(.card-stat, .kx-stat) { color: var(--hp-ink) !important; }
+body.hp-app-shell .hp-main :is(.card-stat h6, .kx-stat-label, .kx-stat-sub) { color: var(--hp-muted) !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; }
+body.hp-app-shell .hp-main :is(.card-stat h3, .kx-stat-value) { color: var(--hp-ink) !important; font-weight: 700 !important; }
+body.hp-app-shell .hp-main :is(.card-stat .icon-bg, .kx-stat .bg-icon, .small-box::after) { display: none !important; }
+body.hp-app-shell .hp-main .small-box h3 { font-weight: 700 !important; }
+body.hp-app-shell .hp-main .small-box p { color: var(--hp-muted) !important; font-weight: 500 !important; }
+
+/* ───────────── Iconos en "squircle" de color (estilo Ajustes) ───────────── */
+body.hp-app-shell .hp-main :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon, .kx-product__img, .svc-card-title i, .pf-card-icon, .alq-section-title i) {
+    border-radius: 10px !important;
+}
+body.hp-app-shell .hp-main :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon, .svc-card-title i, .pf-card-icon, .alq-section-title i) {
+    color: #fff !important;
+    background: var(--ios-blue) !important;
+}
+/* Una paleta distinta por posición para que cada grupo de tarjetas se vea variado */
+body.hp-app-shell .hp-main :is(.alq-kpis, .mv-stats, .pd-stats, .user-overview) > :nth-child(4n+1) :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon) { background: var(--ios-blue) !important; }
+body.hp-app-shell .hp-main :is(.alq-kpis, .mv-stats, .pd-stats, .user-overview) > :nth-child(4n+2) :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon) { background: var(--ios-orange) !important; }
+body.hp-app-shell .hp-main :is(.alq-kpis, .mv-stats, .pd-stats, .user-overview) > :nth-child(4n+3) :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon) { background: var(--ios-green) !important; }
+body.hp-app-shell .hp-main :is(.alq-kpis, .mv-stats, .pd-stats, .user-overview) > :nth-child(4n+4) :is(.alq-kpi-icon, .mv-stat__icon, .pd-stat__icon, .user-stat__icon) { background: var(--ios-purple) !important; }
+/* Productos y usuarios: el color dice el significado */
+body.hp-app-shell .hp-main .pd-stats > :nth-child(2) .pd-stat__icon { background: var(--ios-orange) !important; }
+body.hp-app-shell .hp-main .pd-stats > :nth-child(3) .pd-stat__icon { background: var(--ios-red) !important; }
+body.hp-app-shell .hp-main .pd-stats > :nth-child(4) .pd-stat__icon { background: var(--ios-pink) !important; }
+body.hp-app-shell .hp-main .user-overview > :nth-child(2) .user-stat__icon { background: var(--ios-green) !important; }
+body.hp-app-shell .hp-main .user-overview > :nth-child(3) .user-stat__icon { background: var(--ios-red) !important; }
+body.hp-app-shell .hp-main .user-overview > :nth-child(4) .user-stat__icon { background: var(--ios-orange) !important; }
+body.hp-app-shell .hp-main :is(.mv-stat, .pd-stat, .user-stat).is-active { box-shadow: 0 0 0 2px var(--hp-primary), var(--ios-shadow) !important; }
+
+/* ───────────── Botones: píldora, rellenos o "tinted" ───────────── */
+body.hp-app-shell .hp-main :is(.btn, .btn-header, .rooms-btn, .svc-btn, .alq-btn, .pf-btn, .btn-export, .btn-volver, .btn-filtrar, .btn-checkout, .btn-header-outline, .venta-primary-action, .btn-cierre, .dsh-btn) {
+    min-height: 36px;
+    border-radius: 999px !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    font-weight: 600 !important;
+    letter-spacing: -.01em !important;
+    text-transform: none !important;
+    transform: none !important;
+    transition: opacity .15s, background-color .15s, transform .1s !important;
+}
+body.hp-app-shell .hp-main :is(.btn, .btn-header, .rooms-btn, .svc-btn, .alq-btn, .pf-btn, .btn-checkout, .dsh-btn):active:not(:disabled) { transform: scale(.97) !important; }
+
+/* Relleno: color de acento */
+body.hp-app-shell .hp-main :is(.btn-primary, .btn-header-primary, .rooms-btn--primary, .svc-btn-primary, .alq-btn-primary, .pf-btn-primary, .btn-checkout, .btn-filtrar, .venta-primary-action, .btn-cierre, .room-action--start, .dsh-btn--primary) {
+    border: 0 !important;
+    background: var(--hp-primary) !important;
+    color: #fff !important;
+}
+body.hp-app-shell .hp-main :is(.btn-primary, .btn-header-primary, .rooms-btn--primary, .svc-btn-primary, .alq-btn-primary, .pf-btn-primary, .btn-checkout, .btn-filtrar, .venta-primary-action, .btn-cierre, .room-action--start, .dsh-btn--primary) i { color: inherit !important; }
+body.hp-app-shell .hp-main :is(.btn-primary, .btn-header-primary, .rooms-btn--primary, .svc-btn-primary, .alq-btn-primary, .pf-btn-primary, .btn-checkout, .btn-filtrar, .venta-primary-action, .btn-cierre, .room-action--start, .dsh-btn--primary):hover:not(:disabled) { opacity: .88; }
+
+/* "Tinted": fondo suave del acento, texto del acento */
+body.hp-app-shell .hp-main :is(.btn-secondary, .btn-light, .btn-outline-secondary, .btn-outline-primary, .btn-outline-dark, .btn-header-outline, .btn-header-import, .btn-export, .btn-volver, .rooms-btn--secondary, .svc-btn:not(.svc-btn-primary):not(.svc-btn-danger), .alq-btn:not(.alq-btn-primary), .pf-btn:not(.pf-btn-primary), .btn-info, .btn-dark, .dsh-btn:not(.dsh-btn--primary)) {
+    border: 0 !important;
+    background: rgba(var(--hp-primary-rgb), .12) !important;
+    color: var(--hp-primary) !important;
+}
+body.hp-app-shell .hp-main :is(.btn-secondary, .btn-light, .btn-outline-secondary, .btn-outline-primary, .btn-outline-dark, .btn-header-outline, .btn-header-import, .btn-export, .btn-volver, .rooms-btn--secondary, .btn-info, .btn-dark, .dsh-btn:not(.dsh-btn--primary)) i { color: inherit !important; }
+body.hp-app-shell .hp-main :is(.btn-secondary, .btn-light, .btn-outline-secondary, .btn-header-outline, .btn-header-import, .btn-export, .btn-volver, .rooms-btn--secondary, .dsh-btn:not(.dsh-btn--primary)):hover:not(:disabled) { background: rgba(var(--hp-primary-rgb), .18) !important; }
+
+/* Exportar: Excel verde, PDF rojo (tinted) */
+body.hp-app-shell .hp-main :is(.btn-header-excel, .btn-header-success, .btn-excel) { border: 0 !important; background: rgba(var(--hp-success-rgb), .14) !important; color: var(--hp-success) !important; }
+body.hp-app-shell .hp-main :is(.btn-header-pdf, .btn-pdf) { border: 0 !important; background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+body.hp-app-shell .hp-main :is(.btn-header-excel, .btn-header-success, .btn-excel, .btn-header-pdf, .btn-pdf) i { color: inherit !important; }
+body.hp-app-shell .hp-main .btn-header-open-caja { border: 0 !important; background: var(--hp-warning) !important; color: #fff !important; }
+
+body.hp-app-shell .hp-main .btn-success { border: 0 !important; background: var(--hp-success) !important; color: #fff !important; }
+body.hp-app-shell .hp-main :is(.btn-danger, .rooms-btn--danger) { border: 0 !important; background: var(--hp-danger) !important; color: #fff !important; }
+body.hp-app-shell .hp-main :is(.btn-outline-danger, .svc-btn-danger) { border: 0 !important; background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+body.hp-app-shell .hp-main :is(.btn:disabled, .btn.disabled, .btn-header-disabled) { opacity: .4 !important; }
+
+/* Punto de venta: "Agregar" tinted */
+body.hp-app-shell .hp-main .btn-add-cart {
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: rgba(var(--hp-primary-rgb), .12) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    color: var(--hp-primary) !important;
+    font-weight: 600 !important;
+}
+body.hp-app-shell .hp-main .btn-add-cart:disabled { background: var(--ios-fill) !important; color: var(--hp-muted) !important; }
+
+/* ───────────── Botones de acción en tablas: círculos "tinted" de color por acción ───────────── */
+body.hp-app-shell .hp-main :is(.btn-action-vivid, .btn-view-vivid, .btn-edit-vivid, .btn-delete-vivid, .room-tool) {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: rgba(var(--hp-info-rgb), .12) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    color: var(--hp-info) !important;
+    transform: none !important;
+    filter: none !important;
+}
+body.hp-app-shell .hp-main :is(.btn-action-vivid, .btn-view-vivid, .btn-edit-vivid, .btn-delete-vivid, .room-tool):hover:not(:disabled) { filter: brightness(.94) !important; }
+body.hp-app-shell .hp-main :is(.btn-action-vivid, .room-tool):active:not(:disabled) { transform: scale(.92) !important; }
+body.hp-app-shell .hp-main :is(.btn-edit, .btn-edit-vivid) { background: rgba(var(--hp-warning-rgb), .15) !important; color: var(--hp-warning) !important; }
+body.hp-app-shell .hp-main :is(.btn-delete, .btn-delete-vivid, .room-tool--danger) { background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+body.hp-app-shell .hp-main :is(.btn-cobrar, .btn-cobrar-vivid, .btn-stock) { background: rgba(var(--hp-success-rgb), .15) !important; color: var(--hp-success) !important; }
+body.hp-app-shell .hp-main :is(.btn-cart-action) { background: rgba(175, 82, 222, .14) !important; color: var(--ios-purple) !important; }
+body.hp-app-shell .hp-main :is(.btn-kardex, .btn-finalizar-cumple) { background: rgba(88, 86, 214, .14) !important; color: var(--ios-indigo) !important; }
+body.hp-app-shell .hp-main :is(.btn-ticket, .btn-more-vivid) { background: var(--ios-fill) !important; color: var(--hp-ink) !important; }
+body.hp-app-shell .hp-main :is(.btn-action-vivid, .btn-delete-vivid):disabled,
+body.hp-app-shell .hp-main .btn-action-disabled { opacity: .35 !important; }
+
+/* Botones pequeños de tablas con color en línea (ventas, etc.) */
+body.hp-app-shell .hp-main :is(table, .actions-cell) .btn.btn-sm:not(.btn-primary):not(.btn-success):not(.btn-danger):not(.btn-outline-danger) {
+    min-width: 32px;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: rgba(var(--hp-info-rgb), .12) !important;
+    color: var(--hp-info) !important;
+}
+body.hp-app-shell .hp-main :is(table, .actions-cell) .btnEliminarVenta { background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+
+/* ───────────── Tablas: estilo "inset grouped" ───────────── */
+body.hp-app-shell .hp-main :is(.table-modern, .kx-table, .svc-table, .table) thead th {
+    background: transparent !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--hp-border) !important;
+    color: var(--hp-muted) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0 !important;
+    text-transform: uppercase !important;
+}
+body.hp-app-shell .hp-main :is(.table-modern, .kx-table) tbody td { border-bottom: 1px solid var(--hp-border) !important; }
+body.hp-app-shell .hp-main :is(.table-modern, .kx-table) tbody tr:hover { background: rgba(var(--hp-primary-rgb), .04) !important; }
+
+/* ───────────── Etiquetas y estados: cápsulas "tinted" ───────────── */
+body.hp-app-shell .hp-main :is(.status-badge, .badge-modern, .status-pagado, .status-pendiente, .status-cancelado, .kx-badge, .room-status, .room-vip, .mv-badge, .svc-pill, .alq-pill, .security-chip, .role-chip, .badge-secondary-soft, .badge, .mv-format) {
+    border: 0 !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+}
+body.hp-app-shell .hp-main :is(.status-pagado, .badge-success-soft) { background: rgba(var(--hp-success-rgb), .15) !important; color: var(--hp-success) !important; }
+body.hp-app-shell .hp-main :is(.status-pendiente, .badge-warning-soft) { background: rgba(var(--hp-warning-rgb), .15) !important; color: var(--hp-warning) !important; }
+body.hp-app-shell .hp-main :is(.badge-danger-soft) { background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+body.hp-app-shell .hp-main :is(.badge-vip, .room-vip) { background: rgba(255, 204, 0, .2) !important; color: #b8860b !important; }
+html[data-hp-theme="dark"] body.hp-app-shell .hp-main :is(.badge-vip, .room-vip) { color: var(--ios-yellow) !important; }
+body.hp-app-shell .hp-main .badge-normal { background: rgba(var(--hp-info-rgb), .12) !important; color: var(--hp-info) !important; }
+body.hp-app-shell .hp-main .badge-cumple { background: rgba(255, 45, 85, .14) !important; color: var(--ios-pink) !important; box-shadow: none !important; text-transform: none !important; }
+
+/* ───────────── Formularios: campos rellenos grises, sin borde ───────────── */
+body.hp-app-shell .hp-main :is(.form-control, .custom-select, .form-select, .kx-input, .pf-input, .mv-select, .users-select, .rooms-select, .pd-per-page, .dsh-dates input) {
+    min-height: 38px;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background-color: var(--ios-fill) !important;
+    box-shadow: none !important;
+    color: var(--hp-ink) !important;
+}
+body.hp-app-shell .hp-main textarea.form-control { min-height: 0; }
+body.hp-app-shell .hp-main :is(.form-control, .custom-select, .form-select, .kx-input, .pf-input, .mv-select, .users-select):focus {
+    background-color: var(--hp-surface) !important;
+    box-shadow: 0 0 0 3px rgba(var(--hp-primary-rgb), .35) !important;
+}
+body.hp-app-shell .hp-main :is(.mv-search, .users-search, .rooms-search, .search-box .search-input, .alq-filters .filter-input-group, .filter-input-group) {
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: var(--ios-fill) !important;
+    box-shadow: none !important;
+}
+body.hp-app-shell .hp-main .input-group-text { border: 0 !important; background: var(--ios-fill) !important; color: var(--hp-muted) !important; }
+
+/* Control segmentado y "chips" */
+body.hp-app-shell .hp-main :is(.rooms-segments, .pf-segment, .dsh-seg) { border: 0 !important; border-radius: 10px !important; background: var(--ios-fill) !important; padding: 2px !important; }
+body.hp-app-shell .hp-main :is(.rooms-segment.is-active, .pf-segment button.active, .dsh-seg a.is-on) { border-radius: 8px !important; background: var(--hp-surface) !important; color: var(--hp-ink) !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .12) !important; }
+body.hp-app-shell .hp-main :is(.filter-pill, .category-pill, .alq-chip, .cinema-preset) { border: 0 !important; border-radius: 999px !important; background: var(--ios-fill) !important; color: var(--hp-ink) !important; font-weight: 600 !important; box-shadow: none !important; }
+body.hp-app-shell .hp-main :is(.filter-pill.active, .category-pill.active, .alq-chip.active, .cinema-preset.is-active) { background: var(--hp-primary) !important; color: #fff !important; }
+body.hp-app-shell .hp-main .alq-chip.active .alq-chip-count { background: rgba(255, 255, 255, .25) !important; color: #fff !important; }
+
+/* Interruptores tipo iOS en verde */
+body.hp-app-shell .hp-main :is(.toggle-switch input:checked + .toggle-slider, .pf-switch input:checked + span) { background: var(--ios-green) !important; }
+
+/* Alertas */
+body.hp-app-shell .hp-main .alert { border: 0 !important; border-radius: var(--ios-radius-sm) !important; box-shadow: none !important; }
+body.hp-app-shell .hp-main .alert-success { background: rgba(var(--hp-success-rgb), .14) !important; color: var(--hp-success) !important; }
+body.hp-app-shell .hp-main .alert-danger { background: rgba(var(--hp-danger-rgb), .12) !important; color: var(--hp-danger) !important; }
+body.hp-app-shell .hp-main .alert-warning { background: rgba(var(--hp-warning-rgb), .14) !important; color: var(--hp-ink) !important; }
+body.hp-app-shell .hp-main .alert .text-dark { color: inherit !important; }
+
+/* Paginación tipo píldora */
+body.hp-app-shell .hp-main .pagination .page-link {
+    margin: 0 2px;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: var(--ios-fill) !important;
+    color: var(--hp-ink) !important;
+    box-shadow: none !important;
+    font-weight: 600;
+}
+body.hp-app-shell .hp-main .pagination .page-item.active .page-link { background: var(--hp-primary) !important; color: #fff !important; }
+body.hp-app-shell .hp-main .pagination .page-item.disabled .page-link { opacity: .4; }
+
+/* ───────────── Ajustes por módulo ───────────── */
+
+/* Salas: franja superior de estado con color iOS */
+body.hp-app-shell .hp-main .room-card { overflow: hidden !important; }
+body.hp-app-shell .hp-main .room-card__screen { height: 4px !important; padding: 0 !important; background: transparent !important; }
+body.hp-app-shell .hp-main .room-card__screen span { height: 4px !important; border-radius: 0 !important; opacity: 1 !important; }
+body.hp-app-shell .hp-main .room-card--available .room-card__screen span { background: var(--ios-green) !important; }
+body.hp-app-shell .hp-main .room-card--occupied .room-card__screen span { background: var(--ios-red) !important; }
+body.hp-app-shell .hp-main .room-card--maintenance .room-card__screen span { background: var(--ios-orange) !important; }
+body.hp-app-shell .hp-main .room-card--vip { background: var(--hp-surface) !important; }
+body.hp-app-shell .hp-main :is(.room-capacity, .room-session, .room-notice) { border-radius: 14px !important; background: var(--hp-surface-2) !important; box-shadow: none !important; }
+body.hp-app-shell .hp-main .room-card__footer { background: transparent !important; }
+body.hp-app-shell .hp-main .rooms-workbench { background: transparent !important; border: 0 !important; padding: 0 !important; }
+body.hp-app-shell .hp-main .room-action--view { border-radius: 999px !important; background: rgba(var(--hp-primary-rgb), .12) !important; color: var(--hp-primary) !important; box-shadow: none !important; }
+
+/* Punto de venta */
+body.hp-app-shell .hp-main .pos-container .product-card { border: 0 !important; border-radius: 16px !important; box-shadow: var(--ios-shadow) !important; overflow: hidden; transform: none !important; }
+body.hp-app-shell .hp-main .pos-container .total-display { border: 0 !important; border-radius: 14px !important; background: rgba(var(--hp-primary-rgb), .1) !important; box-shadow: none !important; }
+body.hp-app-shell .hp-main .pos-container :is(.total-label, .total-amount) { color: var(--hp-primary) !important; }
+body.hp-app-shell .hp-main .pos-container .total-amount { font-weight: 700 !important; }
+body.hp-app-shell .hp-main .pos-container .product-stock-badge { border-radius: 999px !important; }
+body.hp-app-shell .hp-main .pos-container .product-stock-badge.stock-available { background: rgba(255, 255, 255, .92) !important; color: var(--ios-green) !important; }
+
+/* Servicios: franja de caja */
+body.hp-app-shell .hp-main .caja-status-banner { border: 0 !important; border-radius: 16px !important; }
+body.hp-app-shell .hp-main .caja-status-banner:not(.locked) { background: rgba(var(--hp-success-rgb), .12) !important; }
+body.hp-app-shell .hp-main .caja-status-banner:not(.locked) .caja-status-copy i { background: var(--ios-green) !important; color: #fff !important; }
+body.hp-app-shell .hp-main .caja-status-banner.locked .caja-status-copy i { background: var(--ios-orange) !important; color: #fff !important; }
+
+/* Kardex y arqueos */
+body.hp-app-shell .hp-main .arqueo-box { border-top: 0 !important; }
+
+/* Animaciones decorativas antiguas fuera; dejamos solo las micro-interacciones */
+body.hp-app-shell .hp-main .animate__animated { animation: none !important; }

@@ -1,0 +1,247 @@
+/* ═══════════════════════════════════════════════════════════════
+   Modales y alertas comunes a toda la app (estilo hoja de iOS).
+   Va al final de la cascada. Muchas vistas fijan sus modales con
+   #id y !important; los :not(#_) igualan esa especificidad para que
+   todas las pantallas se vean y se comporten igual.
+   El color solo comunica el significado: --m-tone (rojo = eliminar).
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Tono por tipo de modal ── */
+.modal { --m-tone: var(--hp-primary); --m-fill: var(--ios-fill, rgba(120, 120, 128, .12)); }
+.modal:has(.modal-header.bg-danger, .modal-header-danger, .rooms-modal--danger, .modal-header[style*="#e74a3b"]) { --m-tone: var(--ios-red, #ff3b30); }
+.modal:has(.modal-header.bg-info) { --m-tone: var(--ios-blue, #007aff); }
+.modal:has(.modal-header[style*="#0f766e"], .modal-header.bg-success) { --m-tone: var(--ios-green, #34c759); }
+.modal:has(.modal-header.bg-dark) { --m-tone: #636366; }
+#closeCashModal { --m-tone: var(--ios-red, #ff3b30); }
+
+/* ── Fondo difuminado: cubre también la barra lateral y la superior ── */
+body.hp-app-shell:has(.modal.show) :is(.hp-sidebar, .hp-topbar) { z-index: 1030 !important; }
+body.hp-app-shell .modal-backdrop { background: rgba(0, 0, 0, .38) !important; -webkit-backdrop-filter: blur(8px) saturate(120%); backdrop-filter: blur(8px) saturate(120%); }
+body.hp-app-shell .modal-backdrop.show { opacity: 1 !important; }
+body.hp-app-shell .modal-backdrop.fade:not(.show) { opacity: 0 !important; }
+
+/* ── Entrada con muelle ── */
+body.hp-app-shell .modal.fade .modal-dialog { transform: translateY(14px) scale(.97); transition: transform .32s cubic-bezier(.32, 1.25, .5, 1), opacity .2s ease; opacity: 0; }
+body.hp-app-shell .modal.show .modal-dialog { transform: none; opacity: 1; }
+
+/* ── Hoja ── */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: 22px !important;
+    background: var(--hp-surface) !important;
+    color: var(--hp-ink);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .28) !important;
+}
+html[data-hp-theme="dark"] body.hp-app-shell .modal:not(#_):not(#_) .modal-content { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 24px 70px rgba(0, 0, 0, .6) !important; }
+/* Los modales que envuelven todo en un <form> también reparten la altura */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-content > form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; margin: 0; }
+
+/* ── Cabecera: sin barras de color ── */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header {
+    position: relative;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px 10px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--hp-surface) !important;
+    background-image: none !important;
+    color: var(--hp-ink) !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header::before,
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header::after { display: none !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header :is(.modal-title, h1, h2, h3, h4, h5, h6) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--hp-ink) !important;
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    letter-spacing: -.01em;
+    line-height: 1.25;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header :is(p, small, span:not([aria-hidden]):not(.m-icon)) { color: var(--hp-muted) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header i { color: inherit; }
+/* El icono del título se vuelve un cuadrito de color */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header .modal-title > i:first-child,
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header > div > i:first-child,
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header .m-icon {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: 0 !important;
+    border-radius: 9px;
+    background: var(--m-tone) !important;
+    color: #fff !important;
+    font-size: 14px !important;
+}
+/* Cuando el icono ya viene en su propia caja, la caja es el cuadrito de color */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header > :first-child:has(> i:only-child):not(.modal-title):not(.close) {
+    flex: 0 0 32px;
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 9px !important;
+    background: var(--m-tone) !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-size: 14px !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header > :first-child:has(> i:only-child):not(.modal-title):not(.close) > i { display: inline; width: auto; height: auto; background: none !important; color: #fff !important; font-size: 14px !important; }
+/* Botón cerrar redondo */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header :is(.close, .btn-close) {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin: 0 0 0 auto !important;
+    padding: 0 !important;
+    border: 0;
+    border-radius: 50% !important;
+    background: var(--m-fill) !important;
+    color: var(--hp-muted) !important;
+    font-size: 19px;
+    font-weight: 400;
+    line-height: 1;
+    opacity: 1 !important;
+    text-shadow: none !important;
+    transform: none !important;
+    filter: none !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-header :is(.close, .btn-close):hover { background: rgba(120, 120, 128, .24) !important; color: var(--hp-ink) !important; }
+
+/* ── Cuerpo ── */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    padding: 8px 20px 12px !important;
+    background: transparent !important;
+    color: var(--hp-ink);
+    font-size: 14.5px;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body label:not(.custom-control-label):not(.form-check-label):not(.btn) { margin-bottom: 5px; color: var(--hp-muted); font-size: 13px; font-weight: 500; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body :is(.form-control, .custom-select, .form-select) {
+    min-height: 44px;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background-color: var(--m-fill) !important;
+    color: var(--hp-ink) !important;
+    font-size: 15px;
+    box-shadow: none !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body textarea.form-control { min-height: 76px; padding-top: 10px; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body :is(.form-control, .custom-select, .form-select):focus { box-shadow: 0 0 0 3px rgba(var(--hp-primary-rgb), .25) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body .form-control.is-invalid { box-shadow: 0 0 0 2px rgba(255, 59, 48, .45) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body .input-group-text { border: 0; border-radius: 12px; background: var(--m-fill); color: var(--hp-muted); }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body .alert { border: 0; border-radius: 12px; font-size: 13.5px; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-body iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
+
+/* ── Pie y botones en píldora ── */
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px 20px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--hp-surface) !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer > * { margin: 0; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 42px;
+    min-height: 0 !important;
+    padding: 0 20px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    font-size: 14.5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-secondary, .btn-light, .btn-outline-secondary, .btn-outline-dark, .btn-default) { background: var(--m-fill) !important; background-image: none !important; color: var(--hp-ink) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-primary, .btn-info, .btn-confirmar-cobro) { background: var(--hp-primary) !important; background-image: none !important; color: #fff !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-danger) { background: var(--ios-red, #ff3b30) !important; background-image: none !important; color: #fff !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-success) { background: var(--ios-green, #34c759) !important; background-image: none !important; color: #fff !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-warning) { background: var(--ios-orange, #ff9500) !important; background-image: none !important; color: #fff !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-outline-primary, .btn-outline-info) { background: rgba(var(--hp-primary-rgb), .12) !important; color: var(--hp-primary) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-outline-danger) { background: rgba(255, 59, 48, .12) !important; color: var(--ios-red, #ff3b30) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:is(.btn-outline-success) { background: rgba(52, 199, 89, .14) !important; color: var(--ios-green, #34c759) !important; }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:hover:not(:disabled) { filter: brightness(1.06); }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:active:not(:disabled) { filter: brightness(.94); }
+html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer .btn:disabled { opacity: .55; }
+
+/* Botón que se está enviando */
+body.hp-app-shell .modal .btn.is-sending { position: relative; color: transparent !important; pointer-events: none; }
+body.hp-app-shell .modal .btn.is-sending::after { content: ""; position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: m-spin .7s linear infinite; }
+@keyframes m-spin { to { transform: rotate(360deg); } }
+
+/* ── Móvil: hoja que sube desde abajo ── */
+@media (max-width: 575.98px) {
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-dialog {
+        display: flex;
+        align-items: flex-end;
+        width: 100%;
+        max-width: none !important;
+        min-height: 100%;
+        margin: 0 !important;
+    }
+    body.hp-app-shell .modal.fade .modal-dialog { transform: translateY(100%); opacity: 1; transition: transform .34s cubic-bezier(.22, 1, .36, 1); }
+    body.hp-app-shell .modal.show .modal-dialog { transform: none; }
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-content {
+        width: 100%;
+        max-height: 92vh;
+        max-height: 92dvh;
+        border-radius: 22px 22px 0 0 !important;
+    }
+    /* Tirador de la hoja */
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-content::before { content: ""; flex: 0 0 auto; width: 36px; height: 5px; margin: 8px auto 0; border-radius: 99px; background: rgba(120, 120, 128, .35); }
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer > :is(.btn, form, div) { flex: 1 1 0; min-width: 0; }
+    html body.hp-app-shell .modal:not(#_):not(#_) .modal-footer > :is(form, div) .btn { width: 100%; }
+}
+
+/* ── Alertas SweetAlert con el mismo lenguaje ── */
+body.hp-app-shell .swal2-container.swal2-backdrop-show { background: rgba(0, 0, 0, .38) !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+body.hp-app-shell .swal2-popup:not(.swal2-toast) { width: min(360px, calc(100vw - 32px)) !important; padding: 22px 20px 18px !important; border-radius: 22px !important; background: var(--hp-surface) !important; color: var(--hp-ink) !important; box-shadow: 0 24px 70px rgba(0, 0, 0, .3) !important; font-family: inherit; }
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon { width: 52px; height: 52px; margin: 2px auto 12px; border-width: 3px; }
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon .swal2-icon-content { font-size: 32px; }
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon.swal2-success [class^="swal2-success-line"],
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon.swal2-success .swal2-success-ring,
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon.swal2-success [class^="swal2-success-circular-line"],
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon.swal2-success .swal2-success-fix { zoom: .65; }
+body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon.swal2-error .swal2-x-mark { zoom: .65; }
+body.hp-app-shell .swal2-popup .swal2-title { padding: 0 !important; color: var(--hp-ink) !important; font-size: 18px !important; font-weight: 700 !important; letter-spacing: -.01em; line-height: 1.3; }
+body.hp-app-shell .swal2-popup .swal2-html-container { margin: 6px 0 0 !important; padding: 0 !important; color: var(--hp-muted) !important; font-size: 14.5px !important; line-height: 1.45; }
+body.hp-app-shell .swal2-popup .swal2-actions { width: 100%; gap: 8px; margin: 18px 0 0 !important; flex-wrap: nowrap; }
+body.hp-app-shell .swal2-popup .swal2-actions .swal2-styled { flex: 1 1 0; min-width: 0; min-height: 42px; margin: 0 !important; padding: 0 12px !important; border-radius: 999px !important; font-size: 14.5px !important; font-weight: 600 !important; box-shadow: none !important; }
+body.hp-app-shell .swal2-popup .swal2-styled.swal2-confirm:not([style*="background-color"]) { background: var(--hp-primary) !important; }
+body.hp-app-shell .swal2-popup .swal2-styled.swal2-cancel { background: var(--ios-fill, rgba(120, 120, 128, .12)) !important; color: var(--hp-ink) !important; }
+body.hp-app-shell .swal2-popup :is(.swal2-input, .swal2-textarea, .swal2-select) { width: 100%; margin: 12px 0 0 !important; border: 0 !important; border-radius: 12px !important; background: var(--ios-fill, rgba(120, 120, 128, .12)) !important; color: var(--hp-ink) !important; font-size: 15px; box-shadow: none !important; }
+body.hp-app-shell .swal2-popup .swal2-validation-message { margin: 10px 0 0 !important; border-radius: 10px; background: rgba(255, 59, 48, .1); color: var(--ios-red, #ff3b30); font-size: 13px; }
+body.hp-app-shell .swal2-toast { border-radius: 14px !important; background: var(--hp-surface) !important; color: var(--hp-ink) !important; box-shadow: 0 8px 28px rgba(0, 0, 0, .18) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    body.hp-app-shell .modal.fade .modal-dialog { transition: none !important; transform: none !important; }
+}

@@ -1,0 +1,64 @@
+/*
+ * Compatibilidad Bootstrap 5 -> 4.6
+ * El panel usa Bootstrap 4.6; algunas vistas usan clases de BS5.
+ * Estas reglas las emulan para no cargar dos versiones de Bootstrap a la vez.
+ */
+
+/* Márgenes y rellenos lógicos (ms/me/ps/pe) */
+.ms-0 { margin-left: 0 !important; } .me-0 { margin-right: 0 !important; }
+.ms-1 { margin-left: .25rem !important; } .me-1 { margin-right: .25rem !important; }
+.ms-2 { margin-left: .5rem !important; } .me-2 { margin-right: .5rem !important; }
+.ms-3 { margin-left: 1rem !important; } .me-3 { margin-right: 1rem !important; }
+.ms-4 { margin-left: 1.5rem !important; } .me-4 { margin-right: 1.5rem !important; }
+.ms-auto { margin-left: auto !important; } .me-auto { margin-right: auto !important; }
+.ps-0 { padding-left: 0 !important; } .pe-0 { padding-right: 0 !important; }
+.ps-1 { padding-left: .25rem !important; } .pe-1 { padding-right: .25rem !important; }
+.ps-2 { padding-left: .5rem !important; } .pe-2 { padding-right: .5rem !important; }
+.ps-3 { padding-left: 1rem !important; } .pe-3 { padding-right: 1rem !important; }
+.ps-4 { padding-left: 1.5rem !important; } .pe-4 { padding-right: 1.5rem !important; }
+
+/* Texto y flotantes */
+.text-start { text-align: left !important; } .text-end { text-align: right !important; }
+.float-start { float: left !important; } .float-end { float: right !important; }
+.fw-light { font-weight: 300 !important; } .fw-normal { font-weight: 400 !important; }
+.fw-medium { font-weight: 500 !important; } .fw-semibold { font-weight: 600 !important; }
+.fw-bold { font-weight: 700 !important; } .fw-bolder { font-weight: 800 !important; }
+.fst-italic { font-style: italic !important; }
+.visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+
+/* Bordes redondeados */
+.rounded-1 { border-radius: .25rem !important; } .rounded-2 { border-radius: .375rem !important; }
+.rounded-3 { border-radius: .5rem !important; } .rounded-4 { border-radius: 1rem !important; }
+.rounded-pill { border-radius: 50rem !important; }
+
+/* Separación en flex y grillas */
+.gap-1 { gap: .25rem !important; } .gap-2 { gap: .5rem !important; } .gap-3 { gap: 1rem !important; }
+.gap-4 { gap: 1.5rem !important; } .gap-5 { gap: 3rem !important; }
+.row.g-0 { margin-right: 0; margin-left: 0; } .row.g-0 > [class*="col"] { padding-right: 0; padding-left: 0; }
+.row.g-2, .row.gx-2 { margin-right: -.25rem; margin-left: -.25rem; } .row.g-2 > [class*="col"], .row.gx-2 > [class*="col"] { padding-right: .25rem; padding-left: .25rem; }
+.row.g-3, .row.gx-3 { margin-right: -.5rem; margin-left: -.5rem; } .row.g-3 > [class*="col"], .row.gx-3 > [class*="col"] { padding-right: .5rem; padding-left: .5rem; }
+.row.g-4, .row.gx-4 { margin-right: -.75rem; margin-left: -.75rem; } .row.g-4 > [class*="col"], .row.gx-4 > [class*="col"] { padding-right: .75rem; padding-left: .75rem; }
+.row.g-2 > [class*="col"] { margin-bottom: .5rem; } .row.g-3 > [class*="col"] { margin-bottom: 1rem; } .row.g-4 > [class*="col"] { margin-bottom: 1.5rem; }
+
+/* Formularios */
+.form-label { display: inline-block; margin-bottom: .5rem; }
+.form-select { display: block; width: 100%; height: calc(1.5em + .75rem + 2px); padding: .375rem 2.25rem .375rem .75rem; font-size: 1rem; line-height: 1.5; border: 1px solid var(--hp-border, #ced4da); border-radius: .25rem; appearance: none; background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23889' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right .75rem center; background-size: 16px 12px; }
+.form-select-sm { height: calc(1.5em + .5rem + 2px); padding-top: .25rem; padding-bottom: .25rem; font-size: .875rem; }
+.form-check-input { margin-top: .25rem; }
+
+/* Botón cerrar (BS5 .btn-close) usando los colores del tema */
+.btn-close { box-sizing: content-box; width: 1em; height: 1em; padding: .25em; border: 0; border-radius: .375rem; background: transparent; color: var(--hp-muted, #667085); opacity: .7; cursor: pointer; position: relative; }
+.btn-close::before { content: "\00d7"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.4em; line-height: 1; }
+.btn-close:hover { opacity: 1; color: var(--hp-ink, #172033); }
+.btn-close-white { color: #fff; }
+.modal-header .btn-close { margin: -.5rem -.5rem -.5rem auto; padding: .75rem; }
+
+/* Fondos y badges */
+.bg-opacity-10 { --bs-bg-opacity: .1; }
+.badge.bg-light { background: var(--hp-surface-2, #f8f9fa); color: var(--hp-ink, #172033); }
+.badge.bg-primary { background: var(--hp-primary) !important; color: #fff; }
+.badge.bg-success { background: var(--hp-success) !important; color: #fff; }
+.badge.bg-danger { background: var(--hp-danger) !important; color: #fff; }
+.badge.bg-warning { background: var(--hp-warning) !important; color: #fff; }
+.badge.bg-info { background: var(--hp-info) !important; color: #fff; }
+.badge.bg-secondary { background: var(--hp-muted) !important; color: #fff; }

@@ -1,0 +1,117 @@
+/* Selects de toda la app: el control con flecha propia y la lista desplegable (ui-select.js). */
+
+/* ── Control cerrado ──
+   Tres :not(#_) para ganar a los estilos de modales y pantallas, que usan background con !important. */
+html body.hp-app-shell select:not([multiple]):not([size]):not(#_):not(#_):not(#_) {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    padding-right: 34px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 12px center !important;
+    background-size: 13px 13px !important;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+html body.hp-app-shell select:disabled:not(#_):not(#_):not(#_) { cursor: not-allowed; opacity: .6; }
+html body.hp-app-shell select.uis-is-open:not(#_):not(#_):not(#_) {
+    border-color: var(--hp-primary) !important;
+    box-shadow: 0 0 0 3px rgba(var(--hp-primary-rgb), .2) !important;
+}
+
+/* ── Lista desplegable ── */
+.uis-pop {
+    position: fixed;
+    z-index: 2100;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    padding: 5px;
+    border: 1px solid var(--hp-border);
+    border-radius: 14px;
+    background: var(--hp-surface);
+    color: var(--hp-ink);
+    font-size: 14px;
+    text-align: left;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .06), 0 14px 38px rgba(0, 0, 0, .16);
+    transform-origin: top center;
+}
+.uis-pop.is-up { transform-origin: bottom center; }
+.uis-pop.is-in { animation: uis-in .14s cubic-bezier(.2, .9, .3, 1); }
+@keyframes uis-in {
+    from { opacity: 0; transform: translateY(-4px) scale(.98); }
+    to { opacity: 1; transform: none; }
+}
+.uis-pop.is-up.is-in { animation-name: uis-in-up; }
+@keyframes uis-in-up {
+    from { opacity: 0; transform: translateY(4px) scale(.98); }
+    to { opacity: 1; transform: none; }
+}
+
+.uis-list {
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 120, 128, .45) transparent;
+}
+
+.uis-opt {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-weight: 500;
+    line-height: 1.3;
+    cursor: pointer;
+    user-select: none;
+}
+.uis-opt[hidden], .uis-group[hidden], .uis-empty[hidden] { display: none; }
+.uis-opt__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.uis-opt .bi-check-lg { flex: none; visibility: hidden; color: var(--hp-primary); font-size: 15px; }
+.uis-opt.is-active { background: rgba(var(--hp-primary-rgb), .1); }
+.uis-opt.is-selected { color: var(--hp-primary); font-weight: 650; }
+.uis-opt.is-selected .bi-check-lg { visibility: visible; }
+.uis-opt.is-disabled { color: var(--hp-muted); opacity: .55; cursor: not-allowed; }
+
+.uis-group {
+    padding: 9px 10px 3px;
+    color: var(--hp-muted);
+    font-size: 12px;
+    font-weight: 650;
+}
+.uis-empty { padding: 14px 10px; color: var(--hp-muted); font-size: 13px; text-align: center; }
+
+.uis-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    margin: 0 0 6px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: var(--ios-fill, rgba(120, 120, 128, .12));
+    color: var(--hp-muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+.uis-pop .uis-search input,
+.uis-pop .uis-search input:focus {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+    border: 0 !important;
+    outline: 0;
+    background: transparent !important;
+    color: var(--hp-ink) !important;
+    font-size: 14px;
+    box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .uis-pop.is-in { animation: none; }
+}
