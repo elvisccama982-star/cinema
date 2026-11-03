@@ -2807,6 +2807,18 @@
             abrirModalCobro(data);
         });
 
+        // Al venir de Salas en vivo el cobro se abre solo, y al terminar o cancelar se vuelve allá
+        const parametrosCobro = new URLSearchParams(window.location.search);
+        const idCobroDirecto = parseInt(parametrosCobro.get('cobrar'), 10);
+        if (idCobroDirecto) {
+            $(`.btn-cobrar[data-id="${idCobroDirecto}"]`).not('.btn-action-disabled').first().trigger('click');
+        }
+        $('#modalCobro').on('hidden.bs.modal', function () {
+            if (RETORNO_COBRO && !cobroRealizado) {
+                window.location.href = RETORNO_COBRO;
+            }
+        });
+
         $(document).on('click', '.btn-finalizar-cumple-action', function(e) {
             e.preventDefault();
             const id = $(this).data('id');
@@ -3047,6 +3059,19 @@
         }
     }
 
+    const RETORNO_COBRO = new URLSearchParams(window.location.search).get('volver') === 'salas'
+        ? @json(route('salas.en-vivo'))
+        : null;
+    let cobroRealizado = false;
+
+    function terminarCobro() {
+        if (RETORNO_COBRO) {
+            window.location.href = RETORNO_COBRO;
+        } else {
+            location.reload();
+        }
+    }
+
     function procesarCobro() {
         const $btn = $('#btnConfirmarCobro');
         if ($btn.prop('disabled')) return;
@@ -3073,6 +3098,7 @@
             type: 'POST',
             data: data,
             success: function(response) {
+                cobroRealizado = true;
                 $('#modalCobro').modal('hide');
                 Swal.fire({
                     icon: 'success',
@@ -3085,9 +3111,9 @@
                 }).then((result) => {
                     if (result.isConfirmed) {
                         mostrarPDFTicket(id);
-                        $('#modalPDFTicket').on('hidden.bs.modal', function () { location.reload(); });
+                        $('#modalPDFTicket').on('hidden.bs.modal', terminarCobro);
                     } else {
-                        location.reload();
+                        terminarCobro();
                     }
                 });
             },

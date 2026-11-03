@@ -24,6 +24,7 @@ use App\Http\Controllers\ReniecSettingsController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalaController;
+use App\Http\Controllers\SalasEnVivoController;
 use App\Http\Controllers\SucursalController;
 use App\Http\Controllers\SupervisionController;
 use App\Http\Controllers\UserController;
@@ -113,6 +114,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/categorias/json', [CategoriaController::class, 'obtenerCategorias'])->name('categorias.json');
     Route::resource('categorias', CategoriaController::class);
 
+    Route::get('/salas-en-vivo', [SalasEnVivoController::class, 'index'])->name('salas.en-vivo');
+    Route::get('/salas-en-vivo/tarjetas', [SalasEnVivoController::class, 'tarjetas'])->name('salas.en-vivo.tarjetas');
     Route::get('/salas/exportar-pdf', [SalaController::class, 'exportToPDF'])->name('salas.export-pdf');
     Route::post('/salas/{id}/eliminar', [SalaController::class, 'eliminarConCodigo'])->name('salas.eliminar');
     Route::resource('salas', SalaController::class);

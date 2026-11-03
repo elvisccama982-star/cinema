@@ -127,6 +127,31 @@ class Alquiler extends Model
         return $query->where('estado', 'pendiente');
     }
 
+    /**
+     * Inicio y fin reales: en la base solo se guardan las horas.
+     *
+     * @return array{0: \Carbon\Carbon, 1: \Carbon\Carbon}
+     */
+    public function horario(): array
+    {
+        $tz = 'America/Lima';
+        $creado = $this->created_at ? $this->created_at->copy()->timezone($tz) : now($tz);
+        $entrada = \Carbon\Carbon::parse($creado->format('Y-m-d') . ' ' . $this->hora_entrada, $tz);
+        $salida = \Carbon\Carbon::parse($creado->format('Y-m-d') . ' ' . $this->hora_salida, $tz);
+
+        if ($salida->lte($entrada)) {
+            $salida->addDay(); // función que cruza la medianoche
+        }
+
+        // Registrado a las 23:50 para las 00:10: ese horario es del día siguiente
+        if ($entrada->copy()->addHours(12)->lt($creado)) {
+            $entrada->addDay();
+            $salida->addDay();
+        }
+
+        return [$entrada, $salida];
+    }
+
     /** Se pueden cargar productos mientras está en sala y hasta 7 días después de pagado. */
     public function admiteConsumo(): bool
     {

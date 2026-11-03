@@ -34,6 +34,7 @@ class SidebarMenuBuilder
                 self::item('Reporte diario', 'caja/reporte-diario', 'cash.view', 'fas fa-file-invoice-dollar', 'teal'),
             ], $cajaAbierta ? 'Abierta' : 'Cerrada', $cajaAbierta ? 'success' : 'secondary', 'green'),
             self::submenu('Servicios y ventas', 'fas fa-bolt', [
+                self::item('Salas en vivo', 'salas-en-vivo', 'services.view', 'fas fa-broadcast-tower', 'teal'),
                 self::item('Servicios', 'alquileres', 'services.view', 'fas fa-handshake', 'teal'),
                 self::item('Punto de venta', 'ventas/crear', 'sales.create', 'fas fa-cart-plus', 'success'),
                 self::item('Ventas registradas', 'ventas', 'sales.view', 'fas fa-receipt', 'indigo'),
