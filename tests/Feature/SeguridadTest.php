@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AdminCode;
+use App\Models\Alquiler;
 use App\Models\AuditLog;
 use App\Models\Cliente;
 use App\Models\User;
@@ -49,51 +50,79 @@ class SeguridadTest extends TestCase
 
     // ---------- Portal ----------
 
-    public function test_portal_does_not_show_data_with_only_the_dni(): void
+    public function test_portal_shows_visits_with_only_the_dni(): void
     {
-        $this->cliente();
+        $cliente = $this->cliente();
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        foreach (range(1, 2) as $visita) {
+            Alquiler::create(['cliente' => 'Ana', 'cliente_id' => $cliente->id, 'pelicula_id' => 1, 'sala_id' => 1, 'hora_entrada' => '10:00:00', 'hora_salida' => '12:00:00', 'precio' => 20, 'estado' => 'pagado']);
+        }
 
-        $this->get('/portal-cliente?dni=12345678')->assertOk()->assertDontSee('Ana Secreta');
-        $this->consultar(['dni' => '12345678'])->assertOk()->assertDontSee('Ana Secreta');
-    }
-
-    public function test_portal_shows_data_with_the_correct_birthdate(): void
-    {
-        $this->cliente();
-
-        $this->consultar(['dni' => '12345678', 'fecha_nacimiento' => '1990-05-20'])
+        $this->consultar(['dni' => '12345678'])
             ->assertOk()
-            ->assertSee('Ana Secreta')
+            ->assertSee('Hola, Ana S.')
+            ->assertSee('Te faltan 3 visitas para tu visita gratis')
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
-    public function test_portal_does_not_reveal_whether_a_dni_is_a_client(): void
+    public function test_portal_no_longer_asks_for_the_birthdate(): void
     {
-        $this->cliente();
-        $aviso = 'No pudimos verificar tus datos.';
-
-        $this->consultar(['dni' => '12345678', 'fecha_nacimiento' => '2000-01-01'])->assertSee($aviso)->assertDontSee('Ana Secreta');
-        $this->consultar(['dni' => '87654321', 'fecha_nacimiento' => '2000-01-01'])->assertSee($aviso);
+        $this->get('/portal-cliente')->assertOk()->assertDontSee('fecha_nacimiento', false)->assertDontSee('Fecha de nacimiento');
     }
 
-    public function test_portal_blocks_guessing_the_birthdate(): void
+    public function test_portal_shows_only_the_minimum_with_the_dni(): void
     {
         $this->cliente();
 
-        foreach (range(1, 5) as $intento) {
-            $this->consultar(['dni' => '12345678', 'fecha_nacimiento' => '2000-01-0' . $intento]);
+        $this->consultar(['dni' => '12345678'])
+            ->assertDontSee('Ana Secreta')
+            ->assertDontSee('ana@cine.test')
+            ->assertDontSee('1990')
+            ->assertDontSee('Última visita');
+    }
+
+    public function test_portal_does_not_read_the_dni_from_the_address(): void
+    {
+        $this->cliente();
+
+        $this->get('/portal-cliente?dni=12345678')->assertOk()->assertDontSee('Hola, Ana');
+    }
+
+    public function test_portal_says_when_a_dni_is_not_registered(): void
+    {
+        $this->consultar(['dni' => '87654321'])->assertOk()->assertSee('No encontramos ese DNI');
+        $this->consultar(['dni' => '123'])->assertOk()->assertSee('Escribe tu DNI de 8 dígitos');
+    }
+
+    public function test_portal_limits_how_many_dnis_can_be_tried(): void
+    {
+        foreach (range(1, 10) as $intento) {
+            $this->consultar(['dni' => '1000000' . ($intento % 10)])->assertOk();
         }
 
-        $this->consultar(['dni' => '12345678', 'fecha_nacimiento' => '1990-05-20'])
-            ->assertSee('Demasiados intentos')
-            ->assertDontSee('Ana Secreta');
+        $this->consultar(['dni' => '12345678'])->assertStatus(429);
     }
 
-    public function test_portal_client_without_birthdate_cannot_be_consulted(): void
+    public function test_portal_progress_restarts_after_a_used_reward(): void
+    {
+        $cliente = $this->cliente();
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        $base = ['cliente' => 'Ana', 'cliente_id' => $cliente->id, 'pelicula_id' => 1, 'sala_id' => 1, 'hora_entrada' => '10:00:00', 'hora_salida' => '12:00:00', 'precio' => 20, 'estado' => 'pagado'];
+        foreach (range(1, 6) as $visita) {
+            Alquiler::create($base);
+        }
+        Alquiler::create(['is_loyalty_reward' => true, 'precio' => 0] + $base);
+
+        $this->consultar(['dni' => '12345678'])
+            ->assertSee('Te faltan 4 visitas para tu visita gratis')
+            ->assertSee('1 de 5 visitas', false);
+    }
+
+    public function test_client_without_birthdate_can_also_consult(): void
     {
         $this->cliente(['fecha_nacimiento' => null]);
 
-        $this->consultar(['dni' => '12345678', 'fecha_nacimiento' => '1990-05-20'])->assertDontSee('Ana Secreta');
+        $this->consultar(['dni' => '12345678'])->assertSee('Hola, Ana S.');
     }
 
     // ---------- Código admin ----------

@@ -9,75 +9,59 @@ use App\Support\ClientLoyaltyService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\RateLimiter;
 
 class ClientePortalController extends Controller
 {
-    private const INTENTOS_POR_DNI = 5;
-
-    private const BLOQUEO_SEGUNDOS = 900;
-
     public function index()
     {
         return $this->pantalla();
     }
 
     /**
-     * Los datos se muestran solo con DNI y fecha de nacimiento, y el aviso de error es el mismo
-     * si el DNI existe o no: así nadie puede consultar a otra persona ni saber si es cliente.
+     * Con solo el DNI cualquiera puede consultar, así que se muestra lo mínimo:
+     * nombre abreviado y visitas, sin fechas ni el DNI en la dirección de la página.
      */
     public function consultar(Request $request)
     {
         $dni = preg_replace('/\D+/', '', (string) $request->input('dni'));
-        $fecha = (string) $request->input('fecha_nacimiento');
 
-        if (strlen($dni) !== 8 || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
-            return $this->pantalla($dni, 'Ingresa tu DNI de 8 dígitos y tu fecha de nacimiento.');
+        if (strlen($dni) !== 8) {
+            return $this->pantalla($dni, 'Escribe tu DNI de 8 dígitos.');
         }
 
-        $clave = 'portal-cliente:' . $dni;
-
-        if (RateLimiter::tooManyAttempts($clave, self::INTENTOS_POR_DNI)) {
-            $minutos = (int) ceil(RateLimiter::availableIn($clave) / 60);
-
-            return $this->pantalla($dni, 'Demasiados intentos con este DNI. Vuelve a probar en ' . $minutos . ($minutos === 1 ? ' minuto.' : ' minutos.'));
-        }
-
-        $cliente = Cliente::query()
-            ->withMax('alquileres as ultima_visita_at', 'created_at')
-            ->where('dni', $dni)
-            ->whereDate('fecha_nacimiento', $fecha)
-            ->first();
+        $cliente = Cliente::where('dni', $dni)->first();
 
         if (! $cliente) {
-            RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
-
-            return $this->pantalla($dni, 'No pudimos verificar tus datos. Revísalos o pide ayuda en recepción.');
+            return $this->pantalla($dni, 'No encontramos ese DNI. Revisa el número o regístrate en recepción.');
         }
-
-        RateLimiter::clear($clave);
 
         return $this->pantalla($dni, null, $cliente);
     }
 
     private function pantalla(string $dni = '', ?string $searchError = null, ?Cliente $cliente = null)
     {
-        $promociones = $cliente ? $this->availablePromotionsForClient($cliente) : collect();
-
         return response()
             ->view('portal.cliente', [
-                'searched' => $dni !== '',
                 'dni' => $dni,
                 'searchError' => $searchError,
                 'cliente' => $cliente,
+                'nombreCorto' => $cliente ? $this->nombreCorto($cliente) : null,
                 'company' => CompanySetting::current(),
                 'loyaltyStatus' => $cliente ? ClientLoyaltyService::status($cliente) : ClientLoyaltyService::emptyStatus(),
-                'promociones' => $promociones,
-                'generalPromociones' => $promociones->where('is_personal', false)->values(),
-                'personalPromociones' => $promociones->where('is_personal', true)->values(),
+                'promociones' => $cliente ? $this->availablePromotionsForClient($cliente) : collect(),
             ])
             // Que el navegador no guarde datos personales: el equipo puede ser compartido
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    /** "ANA MARIA QUISPE" pasa a "Ana M.": basta para reconocerse sin mostrar el nombre completo. */
+    private function nombreCorto(Cliente $cliente): string
+    {
+        $partes = preg_split('/\s+/', trim((string) ($cliente->nombre_completo ?: $cliente->nombre))) ?: [];
+        $nombre = mb_convert_case((string) ($partes[0] ?? ''), MB_CASE_TITLE, 'UTF-8');
+        $inicial = isset($partes[1]) ? ' ' . mb_strtoupper(mb_substr($partes[1], 0, 1)) . '.' : '';
+
+        return trim($nombre . $inicial) ?: 'cliente';
     }
 
     private function availablePromotionsForClient(Cliente $cliente): Collection
