@@ -65,13 +65,10 @@
     </section>
 
     {{-- Resumen --}}
-    <nav class="al-stats" aria-label="Resumen de alertas">
+    <nav class="cc-grid cc-grid--auto" aria-label="Resumen de alertas">
         @foreach ($tarjetas as [$destino, $nombre, $valor, $color, $icono])
-            <a href="{{ $destino }}" class="al-stat {{ $valor === 0 ? 'is-zero' : '' }}">
-                <span class="al-sq al-sq--{{ $valor === 0 ? 'gray' : $color }}"><i class="bi {{ $icono }}"></i></span>
-                <strong>{{ $valor }}</strong>
-                <small>{{ $nombre }}</small>
-            </a>
+            <x-kpi-color :color="$valor === 0 ? 'slate' : $color" :icono="'bi ' . $icono" :etiqueta="$nombre" :valor="$valor"
+                :detalle="$valor === 0 ? 'Todo en orden' : null" :href="$destino" />
         @endforeach
     </nav>
 
@@ -246,44 +243,16 @@
     </div>
 </div>
 
-<div class="modal fade" id="alertMailModal" tabindex="-1" role="dialog" aria-labelledby="alertMailTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
-        <div class="modal-content">
-            <form method="POST" action="{{ route('supervision.alertas.email') }}">
-                @csrf
-                <div class="modal-header">
-                    <h5 class="modal-title" id="alertMailTitle">Enviar resumen de alertas</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
-                </div>
-                <div class="modal-body">
-                    @if ($abrirModal)
-                        <div class="al-form-error" role="alert">
-                            <i class="bi bi-exclamation-circle-fill"></i>
-                            <span>{{ session('error') ?: $errors->first() }}</span>
-                        </div>
-                    @endif
-                    <div class="form-group">
-                        <label for="alDestinatario">Correo de destino</label>
-                        <input type="email" id="alDestinatario" name="destinatario" value="{{ old('destinatario') }}" class="form-control" placeholder="correo@dominio.com" autocomplete="email" required list="destinos-correo" autocomplete="off">
-                        @include('emails.partials.destinos', ['accion' => 'supervision.alerts_emailed'])
-                    </div>
-                    <div class="form-group">
-                        <label for="alObservacion">Nota (opcional)</label>
-                        <input type="text" id="alObservacion" name="observacion" value="{{ old('observacion') }}" class="form-control" placeholder="Ej. Resumen para el supervisor" minlength="8" maxlength="255">
-                    </div>
-                    <div class="form-group mb-0">
-                        <label for="alCodigo">Código admin</label>
-                        <input type="password" id="alCodigo" name="codigo_admin" class="form-control" autocomplete="new-password" required>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light" data-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Enviar</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+@include('emails.partials.ventana-envio', [
+    'id' => 'alertMailModal',
+    'titulo' => 'Enviar resumen de alertas',
+    'ruta' => route('supervision.alertas.email'),
+    'accion' => 'supervision.alerts_emailed',
+    'documento' => 'Alertas operativas al ' . now('America/Lima')->format('d/m/Y'),
+    'detalle' => $operativas === 1 ? '1 alerta de productos o caja' : $operativas . ' alertas de productos o caja',
+    'placeholderNota' => 'Ej. Resumen para el supervisor',
+    'error' => $abrirModal ? (session('error') ?: $errors->first()) : null,
+])
 @stop
 
 @push('css')

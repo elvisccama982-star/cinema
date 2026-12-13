@@ -87,27 +87,15 @@
     </form>
 
     {{-- Resumen --}}
-    <section class="vt-stats" aria-label="Resumen">
-        <div class="vt-stat">
-            <span class="vt-sq vt-sq--green"><i class="bi bi-cash-stack"></i></span>
-            <strong>{{ $dinero($resumen->cobrado) }}</strong>
-            <small>Total cobrado</small>
-        </div>
-        <div class="vt-stat">
-            <span class="vt-sq vt-sq--blue"><i class="bi bi-bag-check-fill"></i></span>
-            <strong>{{ number_format($cantidad) }}</strong>
-            <small>{{ $cantidad === 1 ? 'Venta' : 'Ventas' }}</small>
-        </div>
-        <div class="vt-stat">
-            <span class="vt-sq vt-sq--purple"><i class="bi bi-calculator-fill"></i></span>
-            <strong>{{ $dinero($promedio) }}</strong>
-            <small>Promedio por venta pagada</small>
-        </div>
-        <div class="vt-stat {{ (int) $resumen->pendientes === 0 ? 'is-zero' : '' }}">
-            <span class="vt-sq vt-sq--{{ (int) $resumen->pendientes === 0 ? 'gray' : 'orange' }}"><i class="bi bi-hourglass-split"></i></span>
-            <strong>{{ $dinero($resumen->por_cobrar) }}</strong>
-            <small>Por cobrar en el periodo ({{ (int) $resumen->pendientes }})</small>
-        </div>
+    <section class="cc-grid" aria-label="Resumen">
+        <x-kpi-color color="green" icono="fas fa-money-bill-wave" etiqueta="Total cobrado" :valor="$dinero($resumen->cobrado)"
+            detalle="Ventas pagadas en el periodo" />
+        <x-kpi-color color="blue" icono="fas fa-shopping-bag" :etiqueta="$cantidad === 1 ? 'Venta' : 'Ventas'" :valor="number_format($cantidad)"
+            detalle="Registradas en el periodo" />
+        <x-kpi-color color="purple" icono="fas fa-calculator" etiqueta="Promedio por venta" :valor="$dinero($promedio)"
+            detalle="Solo ventas pagadas" />
+        <x-kpi-color :color="(int) $resumen->pendientes === 0 ? 'slate' : 'orange'" icono="fas fa-hourglass-half" etiqueta="Por cobrar" :valor="$dinero($resumen->por_cobrar)"
+            :detalle="(int) $resumen->pendientes . ((int) $resumen->pendientes === 1 ? ' venta pendiente' : ' ventas pendientes')" />
     </section>
 
     {{-- Lista --}}
@@ -465,6 +453,7 @@
 @endpush
 
 @push('js')
+<script src="{{ asset('js/espera-yape.js') }}?v={{ filemtime(public_path('js/espera-yape.js')) }}"></script>
 <script>
     (function () {
         const CSRF = @json(csrf_token());
@@ -490,7 +479,11 @@
             // La sesión vencida o un error del servidor no siempre responden en JSON
             const datos = await res.json().catch(function () { return {}; });
             if (res.status === 419) throw new Error('La sesión expiró. Recarga la página.');
-            if (!res.ok || datos.success === false) throw new Error(datos.error || datos.message || 'No se pudo completar la operación.');
+            if (!res.ok || datos.success === false) {
+                const error = new Error(datos.error || datos.message || 'No se pudo completar la operación.');
+                error.yapeNoDisponible = !!datos.yape_no_disponible;
+                throw error;
+            }
             return datos;
         }
 
@@ -531,7 +524,7 @@
                 const qr = $id('vtQr');
                 if (qr) qr.hidden = metodo() !== 'yape';
                 $id('vtDigitalTexto').textContent = metodo() === 'yape'
-                    ? 'Confirma cuando veas el pago en Yape.'
+                    ? 'Al confirmar, el sistema espera el Yape de este monto y cobra solo cuando llegue.'
                     : 'Confirma cuando veas el pago en Plin.';
             }
 
@@ -594,6 +587,24 @@
                 if (esEfectivo && monto < venta.total) {
                     mostrarError(errorCobro, 'El monto recibido no cubre el total.');
                     recibido.focus();
+                    return;
+                }
+                // Yape: se espera a que el pago llegue al celular de caja y se cobra solo
+                if (metodo() === 'yape' && window.EsperaYape) {
+                    const cobrarYape = async function (yapeId) {
+                        const cuerpo = { monto_pagado: venta.total, metodo_pago: 'yape' };
+                        if (yapeId) cuerpo.yape_id = yapeId;
+                        const datos = await enviar(venta.url, cuerpo);
+                        jQuery('#vtCobro').modal('hide');
+                        await Swal.fire({ icon: 'success', title: 'Pago registrado', text: datos.message });
+                        location.reload();
+                    };
+                    EsperaYape.iniciar({
+                        monto: venta.total,
+                        url: '{{ route('yapes.esperar') }}',
+                        alCobrar: function (yape) { return cobrarYape(yape.id); },
+                        alCobrarSinYape: function () { return cobrarYape(null); },
+                    });
                     return;
                 }
                 enviarCobro.disabled = true;

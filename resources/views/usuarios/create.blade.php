@@ -212,6 +212,21 @@
     html[data-hp-theme="dark"] .uc-page .uc-card,
     html[data-hp-theme="dark"] .uc-page .uc-card-head,
     html[data-hp-theme="dark"] .uc-page .actions-bar { box-shadow: 0 0 0 1px var(--uc-border); }
+
+    /* Tablet y celular: una sola columna (la regla de dos columnas de arriba ganaba siempre) */
+    @media (max-width: 1024px) {
+        .uc-page .uc-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @media (max-width: 575.98px) {
+        .uc-page .uc-grid, .uc-page .uc-stack { gap: .9rem; }
+        .uc-page .uc-card-head { padding: .9rem 1rem; }
+        .uc-page .uc-card-body, .uc-page .sticky-summary .uc-card-body, body.hp-app-shell .dni-panel .uc-card-body { padding: 1rem; }
+        .uc-page .form-grid { gap: 1rem; }
+        .uc-page .photo-upload-box { flex-wrap: wrap; }
+        .uc-page .actions-bar { flex-direction: column-reverse; gap: .5rem; }
+        .uc-page .actions-bar > * { width: 100%; justify-content: center; }
+    }
 </style>
 
 <div class="container-fluid px-0 uc-page">

@@ -41,6 +41,7 @@
     <link rel="stylesheet" href="{{ asset('css/ui-modals.css') }}?v={{ filemtime(public_path('css/ui-modals.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/ui-sidebar.css') }}?v={{ filemtime(public_path('css/ui-sidebar.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/ui-select.css') }}?v={{ filemtime(public_path('css/ui-select.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/ui-cards.css') }}?v={{ filemtime(public_path('css/ui-cards.css')) }}">
 </head>
 <body class="hp-app-shell @yield('body_class')" data-session-status-url="{{ route('session.status') }}" data-login-url="{{ route('login') }}">
     <script>

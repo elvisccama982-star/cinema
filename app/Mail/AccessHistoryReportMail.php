@@ -26,7 +26,7 @@ class AccessHistoryReportMail extends Mailable
     {
         return new Envelope(
             from: MailDelivery::remitente(),
-            subject: 'Historial de accesos - ' . $this->rangeLabel,
+            subject: 'Historial de accesos · ' . $this->rangeLabel,
         );
     }
 

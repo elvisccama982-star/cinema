@@ -83,28 +83,13 @@
                         </div>
                     </div>
 
-                    <div class="row mt-3">
-                        <div class="col-md-4 mb-3">
-                            <div class="summary-card bg-soft-primary">
-                                <div class="summary-label">Responsable</div>
-                                <div class="summary-value text-dark">{{ $cajaAbierta->usuarioApertura->name ?? 'Usuario' }}</div>
-                                <small class="text-muted">Monto inicial S/ {{ number_format((float) $cajaAbierta->monto_apertura, 2) }}</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4 mb-3">
-                            <div class="summary-card bg-soft-success">
-                                <div class="summary-label">Efectivo esperado</div>
-                                <div class="summary-value text-success">S/ {{ number_format((float) $resumen['saldo_esperado_efectivo'], 2) }}</div>
-                                <small class="text-muted">Apertura + ingresos en efectivo</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4 mb-3">
-                            <div class="summary-card bg-soft-dark">
-                                <div class="summary-label">Total del sistema</div>
-                                <div class="summary-value text-dark">S/ {{ number_format((float) $resumen['saldo_sistema'], 2) }}</div>
-                                <small class="text-muted">Incluye efectivo, Yape y otros</small>
-                            </div>
-                        </div>
+                    <div class="cc-grid cc-grid--3 mt-3">
+                        <x-kpi-color color="teal" icono="fas fa-user-tie" etiqueta="Responsable" :valor="$cajaAbierta->usuarioApertura->name ?? 'Usuario'"
+                            :detalle="'Monto inicial S/ ' . number_format((float) $cajaAbierta->monto_apertura, 2)" class="cc--texto" />
+                        <x-kpi-color color="green" icono="fas fa-money-bill-wave" etiqueta="Efectivo esperado" :valor="'S/ ' . number_format((float) $resumen['saldo_esperado_efectivo'], 2)"
+                            detalle="Apertura + ingresos en efectivo" />
+                        <x-kpi-color color="indigo" icono="fas fa-calculator" etiqueta="Total del sistema" :valor="'S/ ' . number_format((float) $resumen['saldo_sistema'], 2)"
+                            detalle="Incluye efectivo, Yape y otros" />
                     </div>
                 </div>
             </div>

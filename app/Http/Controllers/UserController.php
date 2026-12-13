@@ -51,7 +51,7 @@ class UserController extends Controller
             'activos' => User::where('activo', true)->count(),
             'inactivos' => User::where('activo', false)->count(),
             'super-admins' => User::role('super-admin')->count(),
-            'bloqueados' => User::whereNotNull('locked_at')->count(),
+            'bloqueados' => User::bloqueados()->count(),
             'cambio-clave' => User::where('force_password_change', true)->count(),
         ];
 
@@ -64,7 +64,7 @@ class UserController extends Controller
         } elseif ($filtro === 'super-admins') {
             $usuariosQuery->role('super-admin');
         } elseif ($filtro === 'bloqueados') {
-            $usuariosQuery->whereNotNull('locked_at');
+            $usuariosQuery->bloqueados();
         } elseif ($filtro === 'cambio-clave') {
             $usuariosQuery->where('force_password_change', true);
         } else {
@@ -587,6 +587,55 @@ class UserController extends Controller
             ->with('success', 'Usuario desbloqueado correctamente.');
     }
 
+    /** Para quien perdió su celular y sus códigos de recuperación. */
+    public function quitarDosPasos(Request $request, User $user)
+    {
+        if (! $this->userCanAny(['users.edit']) || ! $this->actorCanManageSecurity() || ! $this->canManageTargetUser($user)) {
+            return redirect()->route('usuarios.index')
+                ->with('error', 'No puedes quitar la verificación de ese usuario.');
+        }
+
+        $request->validate([
+            'codigo_admin' => 'required|string',
+            'observacion_seguridad' => 'required|string|min:8|max:255',
+        ]);
+
+        if (! AdminCodeGuard::validate($request->codigo_admin)) {
+            return back()->with('error', AdminCodeGuard::errorMessage());
+        }
+
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_last_step' => null,
+        ])->save();
+
+        AuditLogger::log(
+            'auth.two_factor.removed',
+            $user,
+            [
+                'target_user_id' => $user->id,
+                'target_user_email' => $user->email,
+                'observacion_seguridad' => $request->observacion_seguridad,
+            ],
+            'Quitó Google Authenticator de una cuenta.'
+        );
+
+        AccessLogger::record(
+            'account.two_factor.disabled',
+            [
+                'email' => $user->email,
+                'status' => 'warning',
+                'reason' => $request->observacion_seguridad,
+            ],
+            $user,
+            $request->user()
+        );
+
+        return back()->with('success', 'Se quitó Google Authenticator de la cuenta.');
+    }
+
     public function resetPassword(Request $request, User $user)
     {
         if (! $this->userCanAny(['users.edit'])) {
@@ -916,17 +965,17 @@ class UserController extends Controller
         ]);
     }
 
-    private function rolesDisponibles()
+    protected function rolesDisponibles()
     {
         return $this->rolesAsignables();
     }
 
-    private function allowedRoleNames(): array
+    protected function allowedRoleNames(): array
     {
         return $this->rolesDisponibles()->pluck('name')->values()->all();
     }
 
-    private function sucursalesDisponibles(?int $actual = null)
+    protected function sucursalesDisponibles(?int $actual = null)
     {
         // La sucursal que ya tiene el usuario sigue en la lista aunque esté desactivada
         return Sucursal::query()

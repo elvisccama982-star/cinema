@@ -9,9 +9,14 @@
 
     $hayFiltros = request()->filled('search') || request()->filled('rol') || request()->filled('estado');
     $volvio = $errors->any() || session('error');
-    $primario = $volvio ? old('primary_role', $selectedPrimaryRole) : $selectedPrimaryRole;
-    $extras = $volvio ? old('extra_roles', []) : $selectedExtraRoles;
-    $directos = $volvio ? old('direct_permissions', []) : $selectedDirectPermissions;
+    // Solo se usa lo enviado si hay datos enviados: un rechazo sin ellos no debe vaciar lo que ya tiene la cuenta
+    $conEnvio = session()->hasOldInput('primary_role');
+    $primario = $conEnvio ? old('primary_role', $selectedPrimaryRole) : $selectedPrimaryRole;
+    $extras = $conEnvio ? old('extra_roles', []) : $selectedExtraRoles;
+    $directos = $conEnvio ? old('direct_permissions', []) : $selectedDirectPermissions;
+    $esSuperAdmin = $selectedUser?->hasRole('super-admin');
+    $vigentes = $esSuperAdmin ? RoleCatalog::currentPermissions() : array_values(array_intersect($effectivePermissions, RoleCatalog::currentPermissions()));
+    $nombresRoles = $assignableRoles->mapWithKeys(fn ($role) => [$role->name => RoleCatalog::displayRoleName($role->name)]);
     $total = collect($groupedPermissions)->flatten()->count();
     $sensibles = RoleCatalog::sensitivePermissions();
     $iconos = [
@@ -28,7 +33,7 @@
         <div>
             <a href="{{ route('usuarios.index') }}" class="up-back"><i class="bi bi-chevron-left"></i> Usuarios</a>
             <h1 class="up-head__title">Permisos por usuario</h1>
-            <p class="up-head__sub">Qué roles y permisos tiene cada persona.</p>
+            <p class="up-head__sub">Elige a una persona, su rol y lo que puede hacer en el sistema.</p>
         </div>
     </header>
 
@@ -65,10 +70,11 @@
                 @endif
             </form>
 
+            <div class="up-users__total">{{ $users->total() === 1 ? '1 usuario' : $users->total() . ' usuarios' }}</div>
             <nav class="up-card up-users" aria-label="Usuarios">
                 @forelse ($users as $user)
                     @php $actual = optional($selectedUser)->id === $user->id; @endphp
-                    <a href="{{ route('usuarios.permissions.index', array_merge(request()->except('user'), ['user' => $user->id])) }}" class="up-user {{ $actual ? 'is-current' : '' }}" @if ($actual) aria-current="true" @endif>
+                    <a href="{{ route('usuarios.permissions.index', array_merge(request()->except('user'), ['user' => $user->id])) }}#up-detalle" class="up-user {{ $actual ? 'is-current' : '' }}" @if ($actual) aria-current="true" @endif>
                         <span class="up-avatar">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
                         <span class="up-user__copy">
                             <strong>{{ $user->name }}</strong>
@@ -89,9 +95,9 @@
         </aside>
 
         {{-- Usuario elegido --}}
-        <div class="up-main">
+        <div class="up-main" id="up-detalle">
             @if ($selectedUser)
-                <form action="{{ route('usuarios.permissions.update', $selectedUser) }}" method="POST" id="upForm" data-roles="{{ json_encode($rolePermissions) }}">
+                <form action="{{ route('usuarios.permissions.update', $selectedUser) }}" method="POST" id="upForm" data-roles="{{ json_encode($rolePermissions) }}" data-nombres="{{ json_encode($nombresRoles) }}" data-roles-actuales="{{ json_encode($selectedUser->roles->pluck('name')->values()) }}" data-directos-actuales="{{ json_encode(array_values($selectedDirectPermissions)) }}" data-vigentes="{{ json_encode($vigentes) }}">
                     @csrf
                     @method('PUT')
 
@@ -100,17 +106,30 @@
                         <div class="up-who__copy">
                             <h2>{{ $selectedUser->name }}</h2>
                             <p>{{ $selectedUser->email }}</p>
+                            <div class="up-etiquetas">
+                                <span class="up-etiqueta {{ $selectedUser->activo ? 'is-ok' : 'is-mal' }}">{{ $selectedUser->activo ? 'Activo' : 'Inactivo' }}</span>
+                                @if ($selectedUser->estaBloqueado())
+                                    <span class="up-etiqueta is-mal">Bloqueado</span>
+                                @endif
+                                <span class="up-etiqueta {{ $selectedUser->two_factor_confirmed_at ? 'is-ok' : '' }}"><i class="bi bi-shield-lock-fill" aria-hidden="true"></i> {{ $selectedUser->two_factor_confirmed_at ? 'Con Google Authenticator' : 'Sin Google Authenticator' }}</span>
+                                <span class="up-etiqueta">{{ $selectedUser->last_login_at ? 'Último ingreso ' . $selectedUser->last_login_at->diffForHumans() : 'Nunca ingresó' }}</span>
+                            </div>
                         </div>
                         @can('users.edit')
                             <a href="{{ route('usuarios.edit', $selectedUser->id) }}" class="up-link">Editar ficha</a>
                         @endcan
                     </section>
 
-                    @if ($esPropiaCuenta)
+                    @if ($soloLectura)
+                        <p class="up-note"><i class="bi bi-lock-fill" aria-hidden="true"></i> Es tu propia cuenta: puedes ver tus permisos, pero solo otro administrador puede cambiarlos.</p>
+                    @elseif ($esPropiaCuenta)
                         <p class="up-note"><i class="bi bi-info-circle-fill" aria-hidden="true"></i> Es tu propia cuenta: ten cuidado de no quitarte el acceso a esta pantalla.</p>
                     @endif
 
+                    <p class="up-note up-note--alerta" id="upAvisoTotal" hidden><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Super admin tiene control total del sistema, incluidos usuarios, roles y el código admin.</p>
+
                     {{-- Roles --}}
+                    <fieldset class="up-sin-borde" @disabled($soloLectura)>
                     <section class="up-card">
                         <header class="up-card__head">
                             <h3>Rol principal</h3>
@@ -141,45 +160,65 @@
                         </div>
                     </section>
 
-                    {{-- Permisos --}}
+                    </fieldset>
+
+                    {{-- Permisos: la búsqueda queda fuera para que funcione también en solo lectura --}}
                     <div class="up-tools">
                         <div>
                             <h3>Permisos</h3>
                             <p>Lo que viene de sus roles ya está incluido. Activa solo lo que quieras sumar a esta persona.</p>
                         </div>
+                        <div class="up-tools__filtros">
+                            <label class="up-search up-search--permisos">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                                <input type="search" id="upBuscarPermiso" placeholder="Buscar permiso" autocomplete="off" aria-label="Buscar permiso">
+                            </label>
+                            <div class="up-segmento" role="group" aria-label="Filtrar permisos">
+                                <button type="button" class="is-activo" data-up-filtro="todos">Todos</button>
+                                <button type="button" data-up-filtro="activos">Activos</button>
+                                <button type="button" data-up-filtro="sensibles">Sensibles</button>
+                            </div>
+                        </div>
                     </div>
+                    <fieldset class="up-sin-borde" @disabled($soloLectura)>
                     <div class="up-perms">
                         @foreach ($groupedPermissions as $group => $permissions)
                             @php [$icono, $color] = $iconos[$group] ?? ['bi-circle-fill', 'blue']; @endphp
-                            <section class="up-card up-group">
+                            <section class="up-card up-group" data-up-grupo="{{ $group }}">
                                 <header class="up-group__head">
                                     <span class="up-sq up-sq--{{ $color }}"><i class="bi {{ $icono }}" aria-hidden="true"></i></span>
                                     <h4>{{ $group }}</h4>
                                     <span class="up-group__count" data-up-count></span>
                                 </header>
                                 @foreach ($permissions as $permission)
-                                    <label class="up-perm" data-up-perm="{{ $permission }}">
+                                    <label class="up-perm" data-up-perm="{{ $permission }}" data-up-grupo-nombre="{{ $group }}" data-up-texto="{{ RoleCatalog::permissionLabel($permission) }}" data-up-sensible="{{ in_array($permission, $sensibles, true) ? 1 : 0 }}">
                                         <span class="up-perm__label">
                                             {{ RoleCatalog::permissionLabel($permission) }}
                                             @if (in_array($permission, $sensibles, true))<em>Sensible</em>@endif
                                         </span>
-                                        <span class="up-perm__role"><i class="bi bi-check-lg" aria-hidden="true"></i> Por rol</span>
+                                        <span class="up-perm__role"><i class="bi bi-check-lg" aria-hidden="true"></i> <span data-up-origen>Por rol</span></span>
                                         <input type="checkbox" class="up-switch" name="direct_permissions[]" value="{{ $permission }}" @checked(in_array($permission, $directos, true))>
                                     </label>
                                 @endforeach
                             </section>
                         @endforeach
                     </div>
+                    <p class="up-empty" id="upSinResultados" hidden>Ningún permiso coincide.</p>
+                    </fieldset>
 
                     {{-- Guardar --}}
-                    <div class="up-bar">
-                        <div class="up-bar__info" aria-live="polite">
-                            <strong><span id="upTotal">{{ count(array_intersect($effectivePermissions, RoleCatalog::currentPermissions())) }}</span> de {{ $total }} permisos</strong>
-                            <small><span id="upExtra">0</span> adicionales</small>
+                    @unless ($soloLectura)
+                        <div class="up-bar">
+                            <div class="up-cambios" id="upCambios" hidden></div>
+                            <div class="up-bar__info" aria-live="polite">
+                                <strong><span id="upTotal">{{ count($vigentes) }}</span> de {{ $total }} permisos</strong>
+                                <small id="upResumen">Sin cambios</small>
+                            </div>
+                            <button type="button" class="up-ver-cambios" id="upVerCambios" aria-expanded="false" aria-controls="upCambios" hidden>Ver cambios</button>
+                            <input type="password" name="codigo_admin" class="up-code" placeholder="Código admin" aria-label="Código admin" autocomplete="new-password" required>
+                            <button type="submit" class="up-btn up-btn--primary" id="upGuardar" disabled>Guardar</button>
                         </div>
-                        <input type="password" name="codigo_admin" class="up-code" placeholder="Código admin" aria-label="Código admin" autocomplete="new-password" required>
-                        <button type="submit" class="up-btn up-btn--primary">Guardar</button>
-                    </div>
+                    @endunless
                 </form>
 
                 {{-- Movimientos --}}
@@ -195,7 +234,22 @@
                                     @foreach ($recentAuditLogs as $log)
                                         <tr>
                                             <td class="up-nowrap up-muted">{{ $log->created_at?->copy()->timezone('America/Lima')->format('d/m/Y h:i A') }}</td>
-                                            <td>{{ AuditLogController::ACCIONES[$log->action] ?? ucfirst(str_replace(['.', '_', '-'], ' ', (string) $log->action)) }}</td>
+                                            <td>
+                                                {{ AuditLogController::ACCIONES[$log->action] ?? ucfirst(str_replace(['.', '_', '-'], ' ', (string) $log->action)) }}
+                                                @if ($log->action === 'users.permissions.updated')
+                                                    @php
+                                                        $datos = $log->metadata ?? [];
+                                                        $rolesAntes = collect($datos['before_roles'] ?? [])->map(fn ($r) => RoleCatalog::displayRoleName($r))->implode(', ') ?: 'Sin rol';
+                                                        $rolesDespues = collect($datos['after_roles'] ?? [])->map(fn ($r) => RoleCatalog::displayRoleName($r))->implode(', ') ?: 'Sin rol';
+                                                        $sumados = count(array_diff($datos['after_direct_permissions'] ?? [], $datos['before_direct_permissions'] ?? []));
+                                                        $quitados = count(array_diff($datos['before_direct_permissions'] ?? [], $datos['after_direct_permissions'] ?? []));
+                                                    @endphp
+                                                    <small class="up-log__detalle">
+                                                        {{ $rolesAntes === $rolesDespues ? 'Roles sin cambios' : $rolesAntes . ' → ' . $rolesDespues }}
+                                                        @if ($sumados || $quitados) · {{ $sumados }} permisos sumados, {{ $quitados }} quitados @endif
+                                                    </small>
+                                                @endif
+                                            </td>
                                             <td class="up-muted">{{ $log->actor?->name ?? 'Sistema' }}</td>
                                         </tr>
                                     @endforeach
@@ -239,7 +293,25 @@
     .up-card__head--inner { padding-top: 6px; }
     .up-card__head h3, .up-tools h3 { margin: 0; color: var(--hp-ink); font-size: 16px; font-weight: 650; }
     .up-card__head p, .up-tools p { margin: 1px 0 0; color: var(--hp-muted); font-size: 13px; }
-    .up-tools { padding: 4px 4px 0; }
+    .up-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 4px 4px 0; }
+    .up-tools > div:first-child { flex: 1 1 260px; }
+    .up-tools__filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .up-search--permisos { flex: 1 1 170px; background: var(--hp-surface); box-shadow: var(--ios-shadow, 0 1px 3px rgba(0, 0, 0, .06)); }
+    .up-segmento { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--ios-fill, rgba(120, 120, 128, .12)); }
+    body.hp-app-shell .hp-main .up-segmento button { height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--hp-muted); font-size: 13px; font-weight: 600; box-shadow: none; cursor: pointer; }
+    body.hp-app-shell .hp-main .up-segmento button.is-activo { background: var(--hp-surface); color: var(--hp-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+    .up-sin-borde { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+    .up-sin-borde:disabled .up-role, .up-sin-borde:disabled .up-chip, .up-sin-borde:disabled .up-perm { cursor: default; }
+    .up-sin-borde:disabled .up-perms { opacity: .85; }
+    .up-users__total { padding: 0 6px; color: var(--hp-muted); font-size: 12.5px; font-weight: 600; }
+    .up-main { scroll-margin-top: 84px; }
+    .up-etiquetas { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .up-etiqueta { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--ios-fill, rgba(120, 120, 128, .12)); color: var(--hp-muted); font-size: 12px; font-weight: 600; }
+    .up-etiqueta.is-ok { background: var(--hp-success-soft); color: var(--hp-success); }
+    .up-etiqueta.is-mal { background: var(--hp-danger-soft); color: var(--hp-danger); }
+    .up-note--alerta { padding: 10px 12px; border-radius: 12px; background: var(--hp-warning-soft); color: var(--hp-warning); font-weight: 600; }
+    .up-note[hidden] { display: none; }
+    .up-log__detalle { display: block; color: var(--hp-muted); font-size: 12.5px; }
 
     /* Filtros */
     .up-filters { display: grid; gap: 8px; padding: 12px; overflow: visible; }
@@ -328,6 +400,15 @@
     /* Barra de guardado */
     .up-bar { position: sticky; bottom: 12px; z-index: 20; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px 10px 18px; border: 1px solid var(--hp-border); border-radius: 18px; background: var(--hp-surface); box-shadow: 0 2px 6px rgba(0, 0, 0, .05), 0 12px 30px rgba(0, 0, 0, .12); }
     .up-bar__info { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+    .up-cambios { flex: 1 1 100%; order: -1; max-height: 34vh; overflow-y: auto; padding: 4px 6px 10px 0; border-bottom: 1px solid var(--hp-border); font-size: 13px; }
+    .up-cambios[hidden] { display: none; }
+    .up-cambios h5 { margin: 8px 0 3px; color: var(--hp-ink); font-size: 13px; font-weight: 700; }
+    .up-cambios ul { margin: 0; padding-left: 18px; color: var(--hp-muted); }
+    .up-cambios .is-suma { color: var(--hp-success); }
+    .up-cambios .is-resta { color: var(--hp-danger); }
+    body.hp-app-shell .hp-main .up-ver-cambios { flex: none; padding: 0; border: 0; background: none; color: var(--hp-primary); font-size: 13px; font-weight: 600; box-shadow: none; cursor: pointer; }
+    body.hp-app-shell .hp-main .up-btn:disabled { opacity: .5; cursor: default; }
+    .up-bar__info.is-pendiente small { color: var(--hp-warning); font-weight: 600; }
     .up-bar__info strong { color: var(--hp-ink); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
     .up-bar__info small { color: var(--hp-muted); font-size: 12.5px; }
     body.hp-app-shell .hp-main .up-code { flex: 0 1 180px; min-width: 0; height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--ios-fill, rgba(120, 120, 128, .12)); color: var(--hp-ink); font-size: 14px; box-shadow: none; }
@@ -382,6 +463,62 @@
         const extras = Array.from(form.querySelectorAll('.extra-role-checkbox'));
         const filas = Array.from(form.querySelectorAll('[data-up-perm]'));
         const grupos = Array.from(form.querySelectorAll('.up-group'));
+        const nombres = JSON.parse(form.dataset.nombres || '{}');
+        const rolesActuales = JSON.parse(form.dataset.rolesActuales || '[]').sort();
+        const directosActuales = JSON.parse(form.dataset.directosActuales || '[]').sort();
+        const vigentes = new Set(JSON.parse(form.dataset.vigentes || '[]'));
+        const guardar = document.getElementById('upGuardar');
+        const resumen = document.getElementById('upResumen');
+        const cambios = document.getElementById('upCambios');
+        const verCambios = document.getElementById('upVerCambios');
+        const buscarPermiso = document.getElementById('upBuscarPermiso');
+        const sinResultados = document.getElementById('upSinResultados');
+        const avisoTotal = document.getElementById('upAvisoTotal');
+        let filtro = 'todos';
+        let hayCambios = false;
+        let enviando = false;
+
+        const nombreRol = (rol) => nombres[rol] || rol;
+        const iguales = (a, b) => a.length === b.length && a.every((valor, i) => valor === b[i]);
+
+        function pintarCambios(rolesNuevos, sumados, quitados) {
+            cambios.replaceChildren();
+            const bloque = (titulo, textos, clase) => {
+                if (!textos.length) return;
+                const encabezado = document.createElement('h5');
+                encabezado.textContent = titulo;
+                const lista = document.createElement('ul');
+                if (clase) lista.className = clase;
+                textos.forEach((texto) => {
+                    const fila = document.createElement('li');
+                    fila.textContent = texto;
+                    lista.append(fila);
+                });
+                cambios.append(encabezado, lista);
+            };
+            if (!iguales(rolesNuevos, rolesActuales)) {
+                bloque('Roles', [(rolesActuales.map(nombreRol).join(', ') || 'Sin rol') + ' → ' + (rolesNuevos.map(nombreRol).join(', ') || 'Sin rol')]);
+            }
+            bloque('Podrá hacer también', sumados, 'is-suma');
+            bloque('Ya no podrá', quitados, 'is-resta');
+        }
+
+        function aplicarFiltros() {
+            const termino = (buscarPermiso.value || '').trim().toLowerCase();
+            let visibles = 0;
+            filas.forEach(function (fila) {
+                const activa = fila.classList.contains('is-inherited') || fila.querySelector('.up-switch').checked;
+                const coincide = (!termino || (fila.dataset.upTexto + ' ' + fila.dataset.upGrupoNombre).toLowerCase().includes(termino))
+                    && (filtro !== 'activos' || activa)
+                    && (filtro !== 'sensibles' || fila.dataset.upSensible === '1');
+                fila.hidden = !coincide;
+                if (coincide) visibles++;
+            });
+            grupos.forEach(function (grupo) {
+                grupo.hidden = !grupo.querySelector('[data-up-perm]:not([hidden])');
+            });
+            sinResultados.hidden = visibles > 0;
+        }
 
         function actualizar() {
             const principal = (radios.find(function (r) { return r.checked; }) || {}).value;
@@ -393,26 +530,98 @@
             });
 
             const roles = extras.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }).concat(principal || []);
-            const delRol = new Set();
-            roles.forEach(function (r) { (permisosPorRol[r] || []).forEach(function (p) { delRol.add(p); }); });
+            const controlTotal = roles.includes('super-admin');
+            const origen = {};
+            roles.forEach(function (r) {
+                (permisosPorRol[r] || []).forEach(function (p) { origen[p] = origen[p] || nombreRol(r); });
+            });
 
             let efectivos = 0;
             let adicionales = 0;
+            const sumados = [];
+            const quitados = [];
+            const directos = [];
             filas.forEach(function (fila) {
-                const heredado = delRol.has(fila.dataset.upPerm);
+                const permiso = fila.dataset.upPerm;
+                const heredado = controlTotal || Boolean(origen[permiso]);
                 const casilla = fila.querySelector('.up-switch');
+                const activo = heredado || casilla.checked;
+                const texto = fila.dataset.upGrupoNombre + ': ' + fila.dataset.upTexto;
                 fila.classList.toggle('is-inherited', heredado);
-                if (heredado || casilla.checked) efectivos++;
+                fila.querySelector('[data-up-origen]').textContent = controlTotal ? 'Control total' : 'Por ' + (origen[permiso] || 'rol');
+                if (casilla.checked) directos.push(permiso);
+                if (activo) efectivos++;
                 if (!heredado && casilla.checked) adicionales++;
+                if (activo && !vigentes.has(permiso)) sumados.push(texto);
+                if (!activo && vigentes.has(permiso)) quitados.push(texto);
             });
+
+            if (avisoTotal) avisoTotal.hidden = !controlTotal || rolesActuales.includes('super-admin');
             grupos.forEach(function (grupo) {
                 const propias = Array.from(grupo.querySelectorAll('[data-up-perm]'));
                 const activas = propias.filter(function (f) { return f.classList.contains('is-inherited') || f.querySelector('.up-switch').checked; }).length;
                 grupo.querySelector('[data-up-count]').textContent = activas + '/' + propias.length;
             });
+            aplicarFiltros();
+
+            // En solo lectura no hay barra de guardado
+            if (!guardar) return;
+
+            const rolesNuevos = roles.slice().sort();
+            const rolesCambian = !iguales(rolesNuevos, rolesActuales);
+            hayCambios = rolesCambian || !iguales(directos.slice().sort(), directosActuales);
+
             document.getElementById('upTotal').textContent = efectivos;
-            document.getElementById('upExtra').textContent = adicionales;
+            guardar.disabled = !hayCambios;
+            resumen.parentElement.classList.toggle('is-pendiente', hayCambios);
+
+            const partes = [];
+            if (rolesCambian) partes.push('cambia el rol');
+            if (sumados.length) partes.push('+' + sumados.length + (sumados.length === 1 ? ' permiso' : ' permisos'));
+            if (quitados.length) partes.push('−' + quitados.length + (quitados.length === 1 ? ' permiso' : ' permisos'));
+            resumen.textContent = hayCambios
+                ? 'Sin guardar: ' + (partes.join(', ') || 'cambian sus permisos propios')
+                : (adicionales === 1 ? 'Sin cambios · 1 adicional' : 'Sin cambios · ' + adicionales + ' adicionales');
+
+            pintarCambios(rolesNuevos, sumados, quitados);
+            verCambios.hidden = !cambios.hasChildNodes();
+            if (verCambios.hidden) {
+                cambios.hidden = true;
+                verCambios.setAttribute('aria-expanded', 'false');
+                verCambios.textContent = 'Ver cambios';
+            }
         }
+
+        verCambios && verCambios.addEventListener('click', function () {
+            cambios.hidden = !cambios.hidden;
+            this.setAttribute('aria-expanded', String(!cambios.hidden));
+            this.textContent = cambios.hidden ? 'Ver cambios' : 'Ocultar';
+        });
+
+        buscarPermiso.addEventListener('input', aplicarFiltros);
+        // Enter en la búsqueda no debe enviar el formulario de permisos
+        buscarPermiso.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') event.preventDefault();
+        });
+        form.querySelectorAll('[data-up-filtro]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+                filtro = this.dataset.upFiltro;
+                form.querySelectorAll('[data-up-filtro]').forEach((otro) => otro.classList.toggle('is-activo', otro === this));
+                aplicarFiltros();
+            });
+        });
+
+        window.addEventListener('beforeunload', function (event) {
+            if (hayCambios && !enviando) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+        form.addEventListener('submit', function () {
+            enviando = true;
+            guardar.disabled = true;
+            guardar.textContent = 'Guardando…';
+        });
 
         // En una fila "Por rol" la casilla está oculta: un clic en la fila no debe cambiarla
         filas.forEach(function (fila) {

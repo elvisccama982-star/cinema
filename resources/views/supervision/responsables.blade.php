@@ -69,27 +69,15 @@
     </form>
 
     {{-- Resumen --}}
-    <section class="rs-stats" aria-label="Resumen">
-        <div class="rs-stat">
-            <span class="rs-sq rs-sq--blue"><i class="bi bi-cash-stack"></i></span>
-            <strong>{{ $dinero($resumen['cobros_monto']) }}</strong>
-            <small>Cobrado por servicios · {{ $resumen['cobros_cantidad'] }} {{ $resumen['cobros_cantidad'] === 1 ? 'cobro' : 'cobros' }}</small>
-        </div>
-        <div class="rs-stat">
-            <span class="rs-sq rs-sq--green"><i class="bi bi-bag-check-fill"></i></span>
-            <strong>{{ $dinero($resumen['ventas_pagado']) }}</strong>
-            <small>Ventas pagadas · {{ $resumen['ventas_cantidad'] }} {{ $resumen['ventas_cantidad'] === 1 ? 'registrada' : 'registradas' }}</small>
-        </div>
-        <div class="rs-stat">
-            <span class="rs-sq rs-sq--orange"><i class="bi bi-play-circle-fill"></i></span>
-            <strong>{{ $resumen['servicios_cantidad'] }}</strong>
-            <small>{{ $resumen['servicios_cantidad'] === 1 ? 'Servicio registrado' : 'Servicios registrados' }}</small>
-        </div>
-        <div class="rs-stat">
-            <span class="rs-sq rs-sq--{{ $diferencia < 0 ? 'red' : 'gray' }}"><i class="bi bi-safe2-fill"></i></span>
-            <strong class="{{ $diferencia < 0 ? 'rs-neg' : ($diferencia > 0 ? 'rs-pos' : '') }}">{{ $dinero($diferencia) }}</strong>
-            <small>Diferencia en cierres · {{ $resumen['cajas_gestionadas'] }} {{ $resumen['cajas_gestionadas'] === 1 ? 'apertura o cierre' : 'aperturas y cierres' }}</small>
-        </div>
+    <section class="cc-grid" aria-label="Resumen">
+        <x-kpi-color color="blue" icono="fas fa-money-bill-wave" etiqueta="Cobrado por servicios" :valor="$dinero($resumen['cobros_monto'])"
+            :detalle="$resumen['cobros_cantidad'] . ($resumen['cobros_cantidad'] === 1 ? ' cobro' : ' cobros')" />
+        <x-kpi-color color="green" icono="fas fa-shopping-bag" etiqueta="Ventas pagadas" :valor="$dinero($resumen['ventas_pagado'])"
+            :detalle="$resumen['ventas_cantidad'] . ($resumen['ventas_cantidad'] === 1 ? ' registrada' : ' registradas')" />
+        <x-kpi-color color="orange" icono="fas fa-play-circle" :etiqueta="$resumen['servicios_cantidad'] === 1 ? 'Servicio registrado' : 'Servicios registrados'"
+            :valor="$resumen['servicios_cantidad']" detalle="En el periodo" />
+        <x-kpi-color :color="$diferencia < 0 ? 'red' : ($diferencia > 0 ? 'yellow' : 'slate')" icono="fas fa-cash-register" etiqueta="Diferencia en cierres" :valor="$dinero($diferencia)"
+            :detalle="$resumen['cajas_gestionadas'] . ($resumen['cajas_gestionadas'] === 1 ? ' apertura o cierre' : ' aperturas y cierres')" />
     </section>
 
     @if ($haySinResponsable)

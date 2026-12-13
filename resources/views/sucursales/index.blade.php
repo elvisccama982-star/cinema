@@ -32,27 +32,11 @@
         <div class="cat-toast cat-toast--err" role="alert"><i class="fas fa-exclamation-circle"></i> {{ $errors->first('sucursal') }}</div>
     @endif
 
-    <section class="cat-stats cat-stats--4">
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--blue"><i class="fas fa-store"></i></span>
-            <span class="cat-stat__value">{{ $sucursales->count() }}</span>
-            <span class="cat-stat__label">Sucursales</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--green"><i class="fas fa-check"></i></span>
-            <span class="cat-stat__value">{{ $activas }}</span>
-            <span class="cat-stat__label">Activas</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--purple"><i class="fas fa-users"></i></span>
-            <span class="cat-stat__value">{{ $asignados }}</span>
-            <span class="cat-stat__label">Usuarios asignados</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--{{ $usuariosSinSucursal > 0 ? 'orange' : 'gray' }}"><i class="fas fa-user-slash"></i></span>
-            <span class="cat-stat__value">{{ $usuariosSinSucursal }}</span>
-            <span class="cat-stat__label">Usuarios sin sucursal</span>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-store" etiqueta="Sucursales" :valor="$sucursales->count()" detalle="Locales registrados" />
+        <x-kpi-color color="green" icono="fas fa-check-circle" etiqueta="Activas" :valor="$activas" detalle="Operando ahora" />
+        <x-kpi-color color="purple" icono="fas fa-users" etiqueta="Usuarios asignados" :valor="$asignados" detalle="Con sucursal" />
+        <x-kpi-color :color="$usuariosSinSucursal > 0 ? 'orange' : 'slate'" icono="fas fa-user-slash" etiqueta="Sin sucursal" :valor="$usuariosSinSucursal" detalle="Usuarios por asignar" />
     </section>
 
     <section class="cat-grid su-grid">

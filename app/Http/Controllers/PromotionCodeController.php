@@ -13,8 +13,8 @@ use Illuminate\Validation\Rule;
 
 class PromotionCodeController extends Controller
 {
-    private const VIEW_PERMISSIONS = ['promotions.view', 'promotions.apply'];
-    private const DELETE_PERMISSIONS = ['promotions.delete'];
+    protected const VIEW_PERMISSIONS = ['promotions.view', 'promotions.apply'];
+    protected const DELETE_PERMISSIONS = ['promotions.delete'];
 
     public function index(Request $request)
     {
@@ -23,9 +23,30 @@ class PromotionCodeController extends Controller
         $search = trim((string) $request->input('search'));
         $status = (string) $request->input('status', 'all');
         $appliesTo = (string) $request->input('applies_to', 'all');
+        $promotionCodes = $this->consultaPromociones($search, $status, $appliesTo)->paginate(12)->withQueryString();
+        $stats = $this->estadisticasPromociones();
+
+        $recentRedemptions = \App\Models\PromotionRedemption::with(['promotionCode:id,code,name', 'cliente:id,nombre_completo,nombre', 'operador:id,name'])
+            ->latest('used_at')
+            ->take(8)
+            ->get();
+
+        return view('promotions.index', compact(
+            'promotionCodes',
+            'stats',
+            'recentRedemptions',
+            'search',
+            'status',
+            'appliesTo'
+        ));
+    }
+
+    /** Cupones filtrados por texto, estado y dónde se aplican; la usan la web y la app. */
+    protected function consultaPromociones(string $search, string $status, string $appliesTo)
+    {
         $ahora = now('America/Lima')->toDateTimeString();
 
-        $query = PromotionCode::with(['targetCliente:id,nombre_completo,nombre,dni', 'creator:id,name'])
+        return PromotionCode::with(['targetCliente:id,nombre_completo,nombre,dni', 'creator:id,name'])
             ->withCount('redemptions')
             ->when($search !== '', function ($builder) use ($search) {
                 $builder->where(function ($subQuery) use ($search) {
@@ -44,10 +65,11 @@ class PromotionCodeController extends Controller
             ->when(in_array($appliesTo, ['services', 'sales'], true), fn ($builder) => $builder->whereIn('applies_to', [$appliesTo, 'both']))
             ->when($appliesTo === 'both', fn ($builder) => $builder->where('applies_to', 'both'))
             ->latest('id');
+    }
 
-        $promotionCodes = $query->paginate(12)->withQueryString();
-
-        $stats = [
+    protected function estadisticasPromociones(): array
+    {
+        return [
             'total' => PromotionCode::count(),
             'active' => PromotionCode::disponibles()->count(),
             'expiring' => PromotionCode::disponibles()
@@ -56,20 +78,65 @@ class PromotionCodeController extends Controller
                 ->count(),
             'redeemed_today' => \App\Models\PromotionRedemption::whereDate('used_at', now('America/Lima')->toDateString())->count(),
         ];
+    }
 
-        $recentRedemptions = \App\Models\PromotionRedemption::with(['promotionCode:id,code,name', 'cliente:id,nombre_completo,nombre', 'operador:id,name'])
-            ->latest('used_at')
-            ->take(8)
-            ->get();
+    /** Datos del cupón listos para guardar (los mismos en crear y editar). */
+    protected function datosPromocion(array $data, Request $request): array
+    {
+        $targetCliente = ! empty($data['target_cliente_id']) ? Cliente::find($data['target_cliente_id']) : null;
 
-        return view('promotions.index', compact(
-            'promotionCodes',
-            'stats',
-            'recentRedemptions',
-            'search',
-            'status',
-            'appliesTo'
-        ));
+        return [
+            'code' => strtoupper(trim($data['code'])),
+            'name' => trim($data['name']),
+            'description' => $data['description'] ?? null,
+            'discount_type' => $data['discount_type'],
+            'discount_value' => $data['discount_value'],
+            'applies_to' => $data['applies_to'],
+            'min_amount' => $data['min_amount'] ?? null,
+            'max_discount' => $data['max_discount'] ?? null,
+            'starts_at' => $data['starts_at'] ?? null,
+            'ends_at' => $data['ends_at'] ?? null,
+            'usage_limit' => $data['usage_limit'] ?? null,
+            'active' => $request->boolean('active', true),
+            'target_cliente_id' => $targetCliente?->id,
+            'target_dni' => $targetCliente?->dni,
+        ];
+    }
+
+    /** Borra el cupón, o lo desactiva si ya se usó. Devuelve el mensaje para el usuario. */
+    protected function quitarPromocion(PromotionCode $promotion, string $observacion): string
+    {
+        if ($promotion->redemptions()->exists()) {
+            $promotion->update(['active' => false]);
+
+            AuditLogger::log(
+                'promotions.deactivated',
+                $promotion,
+                [
+                    'promotion_code_id' => $promotion->id,
+                    'code' => $promotion->code,
+                    'observacion_seguridad' => $observacion,
+                ],
+                'Desactivó un código promocional con historial de uso.'
+            );
+
+            return 'El cupón ya se había usado, así que se desactivó para conservar su historial.';
+        }
+
+        AuditLogger::log(
+            'promotions.deleted',
+            $promotion,
+            [
+                'promotion_code_id' => $promotion->id,
+                'code' => $promotion->code,
+                'observacion_seguridad' => $observacion,
+            ],
+            'Eliminó un código promocional.'
+        );
+
+        $promotion->delete();
+
+        return 'Cupón eliminado correctamente.';
     }
 
     public function create()
@@ -182,37 +249,7 @@ class PromotionCodeController extends Controller
             return back()->withInput($request->only('observacion_seguridad', '_promotion_action', '_promotion_code', '_promotion_uses'))->with('error', AdminCodeGuard::errorMessage());
         }
 
-        if ($promotion->redemptions()->exists()) {
-            $promotion->update(['active' => false]);
-
-            AuditLogger::log(
-                'promotions.deactivated',
-                $promotion,
-                [
-                    'promotion_code_id' => $promotion->id,
-                    'code' => $promotion->code,
-                    'observacion_seguridad' => $validated['observacion_seguridad'],
-                ],
-                'Desactivó un código promocional con historial de uso.'
-            );
-
-            return back()->with('success', 'El cupón ya se había usado, así que se desactivó para conservar su historial.');
-        }
-
-        AuditLogger::log(
-            'promotions.deleted',
-            $promotion,
-            [
-                'promotion_code_id' => $promotion->id,
-                'code' => $promotion->code,
-                'observacion_seguridad' => $validated['observacion_seguridad'],
-            ],
-            'Eliminó un código promocional.'
-        );
-
-        $promotion->delete();
-
-        return back()->with('success', 'Cupón eliminado correctamente.');
+        return back()->with('success', $this->quitarPromocion($promotion, $validated['observacion_seguridad']));
     }
 
     public function validateCode(Request $request): JsonResponse
@@ -255,7 +292,7 @@ class PromotionCodeController extends Controller
         }
     }
 
-    private function validatePromotion(Request $request, ?PromotionCode $promotion = null): array
+    protected function validatePromotion(Request $request, ?PromotionCode $promotion = null): array
     {
         // El código se dicta en caja: siempre en mayúsculas y sin espacios
         $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);

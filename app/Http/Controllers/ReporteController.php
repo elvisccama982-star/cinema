@@ -9,7 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class ReporteController extends Controller
 {
@@ -26,7 +26,12 @@ class ReporteController extends Controller
     {
         $this->requireAnyPermission(['reports.view']);
 
-        $filtros = $this->filtros($request);
+        return view('reporte.index', $this->datosIngresos($this->filtros($request)));
+    }
+
+    /** Totales, comparación, gráfico, métodos, productos y movimientos del rango; los usan la web y la app. */
+    protected function datosIngresos(array $filtros): array
+    {
         [$servicios, $ventas] = $this->datos($filtros);
 
         $totalServicios = (float) $servicios->sum('precio');
@@ -35,7 +40,8 @@ class ReporteController extends Controller
         $operaciones = $servicios->count() + $ventas->count();
 
         // Mismo rango inmediatamente anterior, para comparar
-        $dias = $filtros['desde']->diffInDays($filtros['hasta']) + 1;
+        // Días calendario completos (diffInDays da decimales: hoy completo saldría 1.99)
+        $dias = (int) $filtros['desde']->copy()->startOfDay()->diffInDays($filtros['hasta']->copy()->startOfDay()) + 1;
         $anterior = $this->datos([
             'desde' => $filtros['desde']->copy()->subDays((int) $dias),
             'hasta' => $filtros['desde']->copy()->subSecond(),
@@ -116,7 +122,7 @@ class ReporteController extends Controller
             'url' => $v->alquiler_id ? route('alquileres.show', $v->alquiler_id) : null,
         ]))->sortByDesc('fecha')->values();
 
-        return view('reporte.index', [
+        return [
             'filtros' => $filtros,
             'metodos' => self::METODOS,
             'resumen' => [
@@ -138,7 +144,7 @@ class ReporteController extends Controller
             'porHora' => $porHora,
             'topProductos' => $topProductos,
             'movimientos' => $movimientos,
-        ]);
+        ];
     }
 
     /**
@@ -152,7 +158,7 @@ class ReporteController extends Controller
         [$servicios, $ventas] = $this->datos($filtros);
 
         $filas = $servicios->map(fn ($s) => [
-            'Fecha' => $s->created_at->format('d/m/Y H:i'),
+            'Fecha' => $s->created_at,
             'Tipo' => 'Servicio',
             'Detalle' => ($s->pelicula->titulo ?? 'Servicio') . ' · ' . self::sala($s),
             'Cliente' => $s->cliente ?: '',
@@ -160,7 +166,7 @@ class ReporteController extends Controller
             'Descuento' => (float) $s->descuento_monto,
             'Monto' => (float) $s->precio,
         ])->concat($ventas->map(fn ($v) => [
-            'Fecha' => $v->created_at->format('d/m/Y H:i'),
+            'Fecha' => $v->created_at,
             'Tipo' => 'Productos',
             'Detalle' => $v->detalles->map(fn ($d) => $d->cantidad . 'x ' . ($d->producto->nombre ?? 'Producto'))->implode(', '),
             'Cliente' => $v->alquiler->cliente ?? '',
@@ -176,7 +182,12 @@ class ReporteController extends Controller
 
         $nombre = 'reporte_' . $filtros['desde']->format('Ymd') . '_' . $filtros['hasta']->format('Ymd') . '.xlsx';
 
-        return (new FastExcel($filas))->download($nombre);
+        return ExcelConDiseno::desdeFilas(
+            'Reporte de ingresos',
+            'Del ' . $filtros['desde']->format('d/m/Y') . ' al ' . $filtros['hasta']->format('d/m/Y'),
+            $filas,
+            ['Fecha' => 'fechahora', 'Descuento' => 'soles', 'Monto' => 'soles', 'Detalle' => ['ancho' => 50]]
+        )->descargar($nombre);
     }
 
     private static function sala(Alquiler $s): string
@@ -218,7 +229,7 @@ class ReporteController extends Controller
     /**
      * Rango válido (como máximo un año y sin pasar de hoy) y método de pago.
      */
-    private function filtros(Request $request): array
+    protected function filtros(Request $request): array
     {
         $hoy = now('America/Lima');
         $leer = function ($valor) {

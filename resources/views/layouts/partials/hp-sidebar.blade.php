@@ -50,7 +50,7 @@
     <div class="hp-sidebar__brand">
         <a href="{{ url(config('cinema.dashboard_url', 'dashboard')) }}" class="hp-brand" aria-label="Ir al inicio de CineEstación">
             <span class="hp-brand__mark" aria-hidden="true"><i class="bi bi-film"></i></span>
-            <span class="hp-brand__copy"><strong>CineEstación</strong></span>
+            <span class="hp-brand__copy"><strong>CineEstación</strong><small>Gestión de cine privado</small></span>
         </a>
         <button type="button" class="hp-sidebar__close" data-hp-sidebar-close aria-label="Cerrar menú">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -157,6 +157,12 @@
             }
         }());
     </script>
+
+    {{-- Entrada de cine con la fecha de hoy --}}
+    <div class="sb-ticket" aria-hidden="true">
+        <span class="sb-ticket__stub"><b>{{ now()->format('d') }}</b><small>{{ \Illuminate\Support\Str::of(now()->locale('es')->translatedFormat('M'))->replace('.', '')->upper() }}</small></span>
+        <span class="sb-ticket__body"><strong>Función de hoy</strong><small>Que sea una gran jornada</small></span>
+    </div>
 
     @if ($user)
         <div class="sb-user">

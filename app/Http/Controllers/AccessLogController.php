@@ -14,7 +14,7 @@ use App\Support\RangoFechas;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class AccessLogController extends Controller
 {
@@ -27,6 +27,9 @@ class AccessLogController extends Controller
         'session.revoked.inactive' => 'Sesión cerrada por inactividad',
         'account.locked' => 'Cuenta bloqueada',
         'account.unlocked' => 'Cuenta desbloqueada',
+        'login.two_factor.failed' => 'Código de verificación incorrecto',
+        'account.two_factor.enabled' => 'Activó Google Authenticator',
+        'account.two_factor.disabled' => 'Google Authenticator desactivado',
         'account.activated' => 'Cuenta activada',
         'account.deactivated' => 'Cuenta desactivada',
         'account.deleted' => 'Cuenta eliminada',
@@ -42,14 +45,14 @@ class AccessLogController extends Controller
         'mobile.token.revoked' => 'Acceso móvil revocado',
     ];
 
-    private const GRUPOS = [
+    protected const GRUPOS = [
         'ingresos' => ['login.success', 'mobile.login.success'],
-        'fallidos' => ['login.failed', 'login.rejected', 'mobile.login.failed', 'mobile.login.rejected'],
+        'fallidos' => ['login.failed', 'login.two_factor.failed', 'login.rejected', 'mobile.login.failed', 'mobile.login.rejected'],
         'bloqueos' => ['account.locked', 'login.blocked', 'mobile.account.locked', 'mobile.login.blocked'],
         'cierres' => ['logout', 'mobile.logout', 'mobile.logout_all', 'session.revoked.inactive'],
     ];
 
-    private const ESTADOS = ['success' => 'Correcto', 'warning' => 'Advertencia', 'danger' => 'Crítico', 'info' => 'Información'];
+    protected const ESTADOS = ['success' => 'Correcto', 'warning' => 'Advertencia', 'danger' => 'Crítico', 'info' => 'Información'];
 
     // Un correo con miles de filas suele ser rechazado; el historial completo está en el Excel
     private const MAXIMO_EN_CORREO = 200;
@@ -99,7 +102,8 @@ class AccessLogController extends Controller
             'Detalle' => $fila['detalle'],
         ]);
 
-        return (new FastExcel($filas))->download('historial_accesos_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Historial de accesos', null, $filas, ['Fecha' => 'fechahora'])
+            ->descargar('historial_accesos_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     public function exportPdf(Request $request)
@@ -186,7 +190,7 @@ class AccessLogController extends Controller
         return back()->with('success', 'Historial de accesos enviado a ' . $validated['destinatario'] . '.');
     }
 
-    private function filtros(Request $request): array
+    protected function filtros(Request $request): array
     {
         $grupo = (string) $request->input('grupo');
         $estado = (string) $request->input('status');
@@ -212,7 +216,7 @@ class AccessLogController extends Controller
         ]);
     }
 
-    private function consulta(array $filtros, bool $conGrupo = true): Builder
+    protected function consulta(array $filtros, bool $conGrupo = true): Builder
     {
         return AccessLog::query()
             ->when($filtros['desde'], fn ($q, $desde) => $q->where('happened_at', '>=', $desde->copy()->startOfDay()->toDateTimeString()))
@@ -226,7 +230,7 @@ class AccessLogController extends Controller
     /**
      * Los totales no dependen del grupo elegido: así se puede pasar de uno a otro.
      */
-    private function resumen(array $filtros): array
+    protected function resumen(array $filtros): array
     {
         $base = $this->consulta($filtros, false);
 
@@ -264,7 +268,7 @@ class AccessLogController extends Controller
             ->all();
     }
 
-    private function presentar(AccessLog $log): AccessLog
+    protected function presentar(AccessLog $log): AccessLog
     {
         $log->fecha_lima = $log->happened_at?->copy()->timezone('America/Lima');
         $log->evento_texto = $this->nombreEvento((string) $log->event);
@@ -276,7 +280,7 @@ class AccessLogController extends Controller
         return $log;
     }
 
-    private function nombreEvento(string $evento): string
+    protected function nombreEvento(string $evento): string
     {
         return self::EVENTOS[$evento] ?? ucfirst(str_replace(['.', '_', '-'], ' ', $evento));
     }

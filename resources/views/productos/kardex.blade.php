@@ -121,31 +121,15 @@
     @endif
 
     {{-- Resumen --}}
-    <section class="kx-stats">
-        <div class="kx-stat">
-            <span class="kx-sq kx-sq--lg kx-sq--blue"><i class="fas fa-layer-group"></i></span>
-            <span class="kx-stat__value">{{ number_format($resumen['movimientos']) }}</span>
-            <span class="kx-stat__label">Movimientos</span>
-            <span class="kx-stat__sub">{{ $resumen['productos'] }} {{ $resumen['productos'] === 1 ? 'producto' : 'productos' }}</span>
-        </div>
-        <div class="kx-stat">
-            <span class="kx-sq kx-sq--lg kx-sq--green"><i class="fas fa-arrow-down"></i></span>
-            <span class="kx-stat__value kx-pos">+{{ number_format($resumen['entradas']) }}</span>
-            <span class="kx-stat__label">Unidades que entraron</span>
-            <span class="kx-stat__sub">Compras, saldos y reposiciones</span>
-        </div>
-        <div class="kx-stat">
-            <span class="kx-sq kx-sq--lg kx-sq--red"><i class="fas fa-arrow-up"></i></span>
-            <span class="kx-stat__value kx-neg">−{{ number_format($resumen['salidas']) }}</span>
-            <span class="kx-stat__label">Unidades que salieron</span>
-            <span class="kx-stat__sub">Ventas y salidas manuales</span>
-        </div>
-        <div class="kx-stat">
-            <span class="kx-sq kx-sq--lg kx-sq--orange"><i class="fas fa-sliders-h"></i></span>
-            <span class="kx-stat__value">{{ number_format($resumen['ajustes']) }}</span>
-            <span class="kx-stat__label">Ajustes</span>
-            <span class="kx-stat__sub">Correcciones manuales</span>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-layer-group" etiqueta="Movimientos" :valor="number_format($resumen['movimientos'])"
+            :detalle="$resumen['productos'] . ($resumen['productos'] === 1 ? ' producto' : ' productos')" />
+        <x-kpi-color color="green" icono="fas fa-arrow-down" etiqueta="Unidades que entraron" :valor="'+' . number_format($resumen['entradas'])"
+            detalle="Compras, saldos y reposiciones" />
+        <x-kpi-color color="red" icono="fas fa-arrow-up" etiqueta="Unidades que salieron" :valor="'−' . number_format($resumen['salidas'])"
+            detalle="Ventas y salidas manuales" />
+        <x-kpi-color color="orange" icono="fas fa-sliders-h" etiqueta="Ajustes" :valor="number_format($resumen['ajustes'])"
+            detalle="Correcciones manuales" />
     </section>
 
     {{-- Productos cuyo kardex no coincide con el stock --}}

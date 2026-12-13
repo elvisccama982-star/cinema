@@ -869,18 +869,19 @@
             ['label' => 'Vencidos', 'value' => $resumen['vencidos'], 'sub' => $resumen['por_vencer'] . ' vencen en ' . $diasAviso . ' días', 'icon' => 'fa-calendar-times', 'tone' => 'danger', 'params' => ['vencimiento' => 'vencidos']],
         ];
     @endphp
-    <div class="pd-stats" aria-label="Resumen del inventario">
-        @foreach ($tarjetas as $t)
+    @php $coloresProducto = ['primary' => 'teal', 'warning' => 'orange', 'danger' => 'red', 'success' => 'green', 'info' => 'blue']; @endphp
+    <div class="cc-grid" aria-label="Resumen del inventario">
+        @foreach ($tarjetas as $i => $t)
             @php $activa = $t['params'] && collect($t['params'])->every(fn ($v, $k) => request($k) === $v); @endphp
-            <a href="{{ route('productos.index', $t['params']) }}"
-               class="pd-stat pd-stat--{{ $t['tone'] }} {{ $activa || (! $t['params'] && ! request()->hasAny(['stock', 'vencimiento', 'search', 'categoria_id'])) ? 'is-active' : '' }} {{ $t['params'] && $t['value'] > 0 ? 'needs-attention' : '' }}">
-                <span class="pd-stat__icon"><i class="fas {{ $t['icon'] }}"></i></span>
-                <span>
-                    <small>{{ $t['label'] }}</small>
-                    <strong>{{ number_format($t['value']) }}</strong>
-                    <em>{{ $t['sub'] }}</em>
-                </span>
-            </a>
+            <x-kpi-color
+                :color="$i === 3 ? 'pink' : ($coloresProducto[$t['tone']] ?? 'teal')"
+                :icono="'fas ' . $t['icon']"
+                :etiqueta="$t['label']"
+                :valor="number_format($t['value'])"
+                :detalle="$t['sub']"
+                :href="route('productos.index', $t['params'])"
+                enlace="Filtrar"
+                :class="($activa || (! $t['params'] && ! request()->hasAny(['stock', 'vencimiento', 'search', 'categoria_id']))) ? 'is-active' : ''" />
         @endforeach
     </div>
 

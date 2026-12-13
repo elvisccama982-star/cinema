@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Support\BloqueoIngreso;
+use App\Support\MobileTokenManager;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
@@ -43,6 +48,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_last_step',
     ];
 
     /**
@@ -55,6 +63,9 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'activo' => 'boolean',
             'last_login_at' => 'datetime',
             'locked_at' => 'datetime',
@@ -129,6 +140,50 @@ class User extends Authenticatable
 
     public function getIsLockedAttribute(): bool
     {
-        return $this->locked_at !== null;
+        return $this->estaBloqueado();
+    }
+
+    public function estaBloqueado(): bool
+    {
+        return $this->locked_at !== null
+            && $this->locked_at->copy()->addMinutes(BloqueoIngreso::MINUTOS_CUENTA)->isFuture();
+    }
+
+    public function scopeBloqueados(Builder $query): Builder
+    {
+        return $query->where('locked_at', '>', now()->subMinutes(BloqueoIngreso::MINUTOS_CUENTA));
+    }
+
+    /** Al cambiar la clave se cierran los demás accesos: quien la robó no debe seguir dentro. */
+    protected static function booted(): void
+    {
+        static::updating(function (User $user) {
+            if ($user->isDirty('password')) {
+                $user->remember_token = Str::random(60);
+            }
+        });
+
+        static::updated(function (User $user) {
+            if (! $user->wasChanged('password')) {
+                return;
+            }
+
+            // Desde la app móvil, el cambio de clave cierra los otros celulares por su cuenta
+            if (! request()->attributes->has('mobile_token')) {
+                MobileTokenManager::revokeUserTokens($user, auth()->user(), 'Cambio de clave.');
+            }
+
+            if (config('session.driver') === 'database') {
+                DB::table(config('session.table', 'sessions'))
+                    ->where('user_id', $user->id)
+                    ->when(request()->hasSession(), fn ($q) => $q->where('id', '!=', request()->session()->getId()))
+                    ->delete();
+            }
+        });
+    }
+
+    public function tieneDosPasos(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && filled($this->two_factor_secret);
     }
 }

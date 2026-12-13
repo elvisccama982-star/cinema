@@ -731,26 +731,13 @@
         <div>
 
             {{-- Stats --}}
-            <div class="ca-stats">
-                <div class="ca-stat s1">
-                    <div class="ca-stat-label">Historial mostrado</div>
-                    <div class="ca-stat-value">{{ $historial->count() }}</div>
-                    <div class="ca-stat-sub">Últimos movimientos</div>
-                </div>
-                <div class="ca-stat s2">
-                    <div class="ca-stat-label">Último estado</div>
-                    <div class="ca-stat-value" style="font-size:1rem;">
-                        {{ $historial->first() ? ucfirst($historial->first()->estado) : '—' }}
-                    </div>
-                    <div class="ca-stat-sub">Último registro</div>
-                </div>
-                <div class="ca-stat s3">
-                    <div class="ca-stat-label">Último ticket</div>
-                    <div class="ca-stat-value">
-                        {{ $historial->first() ? '#' . $historial->first()->id : '—' }}
-                    </div>
-                    <div class="ca-stat-sub">Acceso desde la tabla</div>
-                </div>
+            @php $ultimaCaja = $historial->first(); @endphp
+            <div class="cc-grid cc-grid--auto" style="margin-bottom:18px">
+                <x-kpi-color color="teal" icono="fas fa-history" etiqueta="Historial mostrado" :valor="$historial->count()" detalle="Últimos movimientos" />
+                <x-kpi-color :color="$ultimaCaja ? ($ultimaCaja->estado === 'abierta' ? 'green' : 'orange') : 'slate'" icono="fas fa-cash-register"
+                    etiqueta="Último estado" class="cc--texto" :valor="$ultimaCaja ? ucfirst($ultimaCaja->estado) : '—'" detalle="Último registro" />
+                <x-kpi-color color="blue" icono="fas fa-receipt" etiqueta="Último ticket" :valor="$ultimaCaja ? '#' . $ultimaCaja->id : '—'"
+                    detalle="Acceso desde la tabla" :href="$ultimaCaja ? route('caja.ticket', $ultimaCaja) : null" enlace="Ver ticket" />
             </div>
 
             {{-- Historial --}}

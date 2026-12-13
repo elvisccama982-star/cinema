@@ -13,3 +13,6 @@ Permisos altos: {{ $summary['permisos_altos'] }}
 Usuarios inactivos: {{ $summary['inactivos'] }}
 
 Enviado por {{ $sentBy }}
+
+--
+{{ \App\Models\CompanySetting::current()->display_name }} · Correo automático, no respondas a este mensaje.

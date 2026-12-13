@@ -1,0 +1,217 @@
+/*
+ * Tarjetas de color para indicadores (componente <x-kpi-color>) y banner de bienvenida.
+ * Degradado vivo, ícono grande translúcido al fondo y enlace "Ver →".
+ */
+
+.cc-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.cc-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cc-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+body.hp-app-shell .hp-main .cc,
+.cc {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 138px;
+    padding: 18px 18px 16px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 20px;
+    background: var(--cc-fondo, linear-gradient(135deg, #14b8a6, #0d9488));
+    box-shadow: 0 12px 26px -12px var(--cc-sombra, rgba(13, 148, 136, .55));
+    color: #fff !important;
+    text-decoration: none !important;
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+a.cc:hover { transform: translateY(-3px); box-shadow: 0 18px 32px -12px var(--cc-sombra, rgba(13, 148, 136, .6)); }
+a.cc:active { transform: translateY(-1px) scale(.99); }
+a.cc:focus-visible { outline: 3px solid rgba(255, 255, 255, .75); outline-offset: 2px; }
+
+/* Brillo suave arriba a la derecha */
+.cc::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: -60px;
+    right: -50px;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .28), transparent 65%);
+}
+
+.cc__label { position: relative; font-size: 13px; font-weight: 650; letter-spacing: .01em; opacity: .95; }
+.cc__value {
+    position: relative;
+    margin-top: 6px;
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cc__value small { margin-left: 3px; font-size: 16px; font-weight: 600; opacity: .8; }
+.cc__detail { position: relative; margin-top: 4px; font-size: 12.5px; line-height: 1.35; opacity: .88; }
+.cc__chip {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .22);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.cc__link {
+    position: relative;
+    margin-top: auto;
+    padding-top: 10px;
+    font-size: 12.5px;
+    font-weight: 750;
+}
+.cc__link i { margin-left: 4px; font-size: 10px; transition: transform .16s ease; }
+a.cc:hover .cc__link i { transform: translateX(3px); }
+
+/* Ícono grande translúcido */
+.cc__icon {
+    position: absolute;
+    z-index: -1;
+    right: 10px;
+    bottom: 4px;
+    font-size: 72px;
+    line-height: 1;
+    opacity: .2;
+    transform: rotate(-8deg);
+    pointer-events: none;
+}
+
+/* Paleta */
+.cc--teal   { --cc-fondo: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%); --cc-sombra: rgba(13, 148, 136, .55); }
+.cc--green  { --cc-fondo: linear-gradient(135deg, #34d399 0%, #059669 100%); --cc-sombra: rgba(5, 150, 105, .55); }
+.cc--orange { --cc-fondo: linear-gradient(135deg, #fb923c 0%, #ea580c 100%); --cc-sombra: rgba(234, 88, 12, .5); }
+.cc--pink   { --cc-fondo: linear-gradient(135deg, #f472b6 0%, #db2777 100%); --cc-sombra: rgba(219, 39, 119, .5); }
+.cc--blue   { --cc-fondo: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%); --cc-sombra: rgba(37, 99, 235, .5); }
+.cc--yellow { --cc-fondo: linear-gradient(135deg, #fbbf24 0%, #d97706 100%); --cc-sombra: rgba(217, 119, 6, .5); }
+.cc--purple { --cc-fondo: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%); --cc-sombra: rgba(124, 58, 237, .5); }
+.cc--red    { --cc-fondo: linear-gradient(135deg, #fb7185 0%, #e11d48 100%); --cc-sombra: rgba(225, 29, 72, .5); }
+.cc--indigo { --cc-fondo: linear-gradient(135deg, #818cf8 0%, #4f46e5 100%); --cc-sombra: rgba(79, 70, 229, .5); }
+.cc--cyan   { --cc-fondo: linear-gradient(135deg, #22d3ee 0%, #0e7490 100%); --cc-sombra: rgba(14, 116, 144, .5); }
+.cc--slate  { --cc-fondo: linear-gradient(135deg, #94a3b8 0%, #475569 100%); --cc-sombra: rgba(71, 85, 105, .45); }
+
+html[data-hp-theme="dark"] .cc { box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .7); }
+
+/* Banner de bienvenida */
+.cc-hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+    padding: 26px 28px;
+    overflow: hidden;
+    border-radius: 24px;
+    background: linear-gradient(120deg, #0b2a33 0%, #0f6f84 45%, #14b8a6 100%);
+    box-shadow: 0 18px 36px -18px rgba(15, 111, 132, .7);
+    color: #fff;
+}
+.cc-hero::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: -90px;
+    right: 18%;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .18), transparent 65%);
+}
+.cc-hero__body { flex: 1 1 320px; min-width: 0; }
+.cc-hero__date { font-size: 12.5px; font-weight: 600; opacity: .75; }
+.cc-hero__title { margin: 4px 0 6px; font-size: 28px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.cc-hero__text { margin: 0; font-size: 14.5px; opacity: .88; }
+.cc-hero__text b { font-weight: 800; }
+.cc-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+body.hp-app-shell .hp-main .cc-hero__btn,
+.cc-hero__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, .28);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .14);
+    color: #fff !important;
+    font-size: 13.5px;
+    font-weight: 650;
+    text-decoration: none !important;
+    backdrop-filter: none;
+    transition: background .15s ease, transform .15s ease;
+}
+.cc-hero__btn:hover { background: rgba(255, 255, 255, .24); transform: translateY(-1px); }
+body.hp-app-shell .hp-main .cc-hero__btn--main,
+.cc-hero__btn--main { border-color: transparent; background: #f97316; box-shadow: 0 8px 18px -8px rgba(249, 115, 22, .8); }
+.cc-hero__btn--main:hover { background: #ea580c; }
+.cc-hero__art {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 120px;
+    height: 120px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, .12);
+    font-size: 56px;
+    transform: rotate(-6deg);
+}
+.cc-hero__art i { color: #fff; opacity: .9; }
+
+@media (max-width: 1199.98px) {
+    .cc-grid, .cc-grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cc-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 767.98px) {
+    .cc-grid, .cc-grid--3, .cc-grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    body.hp-app-shell .hp-main .cc, .cc { min-height: 124px; padding: 14px; border-radius: 18px; }
+    .cc__value { font-size: 22px; }
+    .cc__icon { font-size: 56px; }
+    .cc-hero { padding: 20px; border-radius: 20px; }
+    .cc-hero__title { font-size: 22px; }
+    .cc-hero__art { display: none; }
+}
+@media (max-width: 380px) {
+    .cc-grid, .cc-grid--3, .cc-grid--5 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cc, .cc__link i, .cc-hero__btn { transition: none; }
+}
+
+/* Tarjetas que filtran un listado: la elegida lleva un borde blanco */
+.cc.is-active { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .85), 0 14px 28px -12px var(--cc-sombra, rgba(0, 0, 0, .4)); }
+.cc.is-active .cc__label::after { content: "\2713"; margin-left: 6px; font-weight: 800; }
+.cc--gray { --cc-fondo: linear-gradient(135deg, #94a3b8 0%, #475569 100%); --cc-sombra: rgba(71, 85, 105, .45); }
+
+/* Rejilla que se adapta a cuántas tarjetas haya */
+.cc-grid--auto { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+/* Dentro de una tarjeta blanca con encabezado */
+.cc-grid--en-tarjeta { margin: 4px 24px 18px; }
+@media (max-width: 767.98px) {
+    .cc-grid--auto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cc-grid--en-tarjeta { margin: 4px 14px 14px; }
+}
+
+/* Valor de texto (nombres, estados largos) */
+.cc.cc--texto .cc__value { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }

@@ -88,27 +88,15 @@
     </form>
 
     {{-- Resumen --}}
-    <section class="cb-stats" aria-label="Resumen">
-        <div class="cb-stat">
-            <span class="cb-sq cb-sq--green"><i class="bi bi-cash-stack"></i></span>
-            <strong>{{ $dinero($resumen->total) }}</strong>
-            <small>Total cobrado</small>
-        </div>
-        <div class="cb-stat">
-            <span class="cb-sq cb-sq--blue"><i class="bi bi-receipt"></i></span>
-            <strong>{{ number_format($cantidad) }}</strong>
-            <small>{{ $cantidad === 1 ? 'Cobro' : 'Cobros' }}</small>
-        </div>
-        <div class="cb-stat">
-            <span class="cb-sq cb-sq--purple"><i class="bi bi-calculator-fill"></i></span>
-            <strong>{{ $dinero($promedio) }}</strong>
-            <small>Promedio por cobro</small>
-        </div>
-        <div class="cb-stat">
-            <span class="cb-sq cb-sq--orange"><i class="bi bi-arrow-return-left"></i></span>
-            <strong>{{ $dinero($resumen->vuelto) }}</strong>
-            <small>Vuelto entregado</small>
-        </div>
+    <section class="cc-grid" aria-label="Resumen">
+        <x-kpi-color color="green" icono="fas fa-money-bill-wave" etiqueta="Total cobrado" :valor="$dinero($resumen->total)"
+            detalle="Servicios cobrados en el periodo" />
+        <x-kpi-color color="blue" icono="fas fa-receipt" :etiqueta="$cantidad === 1 ? 'Cobro' : 'Cobros'" :valor="number_format($cantidad)"
+            detalle="Registrados en caja" />
+        <x-kpi-color color="purple" icono="fas fa-calculator" etiqueta="Promedio por cobro" :valor="$dinero($promedio)"
+            detalle="Ticket promedio de servicio" />
+        <x-kpi-color color="orange" icono="fas fa-undo-alt" etiqueta="Vuelto entregado" :valor="$dinero($resumen->vuelto)"
+            detalle="Efectivo devuelto a clientes" />
     </section>
 
     @if ($cantidad > 0)

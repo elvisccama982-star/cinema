@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Lista de Películas')
+@section('title', 'Películas')
 
 @section('css')
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -478,6 +478,7 @@
     .movies-page .mv-empty i { font-size: 1.6rem; color: var(--hp-primary); opacity: .6; }
     .movies-page .mv-empty strong { color: var(--hp-ink); }
 
+    .movies-page .mv-solo-celular { display: none; }
     .movies-page .mv-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px 20px; }
     .movies-page .mv-footer__info { display: flex; align-items: center; color: var(--hp-muted); font-size: .78rem; }
     .movies-page .mv-footer__info strong { color: var(--hp-ink); margin: 0 3px; }
@@ -491,6 +492,22 @@
         .movies-page .mv-stats, .movies-page .mv-filters, .movies-page .mv-alert { margin-left: 14px; margin-right: 14px; }
         .movies-page .mv-select { flex: 1 1 140px; }
         .movies-page .mv-footer { justify-content: center; padding: 14px; }
+        .movies-page .mv-movie { min-width: 0; }
+        .movies-page .mv-solo-celular { display: block; }
+        .movies-page .mv-table th:nth-child(2), .movies-page .mv-table td:nth-child(2),
+        .movies-page .mv-table th:nth-child(3), .movies-page .mv-table td:nth-child(3),
+        .movies-page .mv-table th:nth-child(4), .movies-page .mv-table td:nth-child(4),
+        .movies-page .mv-table th:nth-child(5), .movies-page .mv-table td:nth-child(5) { display: none; }
+        .movies-page .table-modern.mv-table { width: 100% !important; min-width: 0 !important; }
+        .movies-page .mv-table td:first-child { padding-right: 4px !important; }
+        .movies-page .mv-table td:last-child { padding-left: 4px !important; padding-right: 10px !important; }
+        .movies-page .mv-actions { flex-wrap: nowrap; gap: 4px; }
+        .movies-page .mv-movie__title { overflow-wrap: anywhere; }
+        .movies-page .mv-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .movies-page .mv-search { grid-column: 1 / -1; }
+        .movies-page .mv-filters .mv-select { width: 100%; min-width: 0; }
+        .movies-page .mv-clear { grid-column: 1 / -1; justify-content: center; }
+        .movies-page .mv-stat small { font-size: .62rem; letter-spacing: 0; }
     }
     @media (prefers-reduced-motion: reduce) { .movies-page .mv-live__dot { animation: none; } }
 </style>
@@ -501,7 +518,8 @@
     $estadoActual = request('estado_filtro', $estadoFiltro ?? '');
     $busqueda = trim((string) request('search', ''));
     // Parámetros actuales sin el estado (para que las tarjetas cambien solo ese filtro)
-    $paramsSinEstado = array_filter(request()->only(['categoria_id', 'formato', 'duracion_filtro', 'search', 'entries']));
+    $paramsSinEstado = array_filter(request()->only(['categoria_id', 'formato', 'duracion_filtro', 'search', 'entries', 'orden']));
+    $paramsExportar = array_filter(request()->only(['categoria_id', 'formato', 'duracion_filtro', 'search', 'estado_filtro', 'orden']));
     $hasMovieFilters = request()->filled('categoria_id') || request()->filled('formato') || request()->filled('estado_filtro') || request()->filled('duracion_filtro') || $busqueda !== '';
     $tarjetas = [
         '' => ['label' => 'Catálogo', 'icon' => 'fa-film', 'value' => $resumen['total'], 'tone' => 'primary'],
@@ -530,8 +548,8 @@
                             <i class="fas fa-file-export"></i> <span class="d-none d-md-inline">Exportar</span> <i class="fas fa-chevron-down ml-1" style="font-size:.65rem"></i>
                         </button>
                         <div class="dropdown-menu dropdown-menu-right mv-menu">
-                            <a class="dropdown-item" href="{{ route('peliculas.export-excel') }}"><i class="fas fa-file-excel"></i> Excel</a>
-                            <a class="dropdown-item" href="{{ route('peliculas.export-pdf') }}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> PDF</a>
+                            <a class="dropdown-item" href="{{ route('peliculas.export-excel', $paramsExportar) }}"><i class="fas fa-file-excel"></i> Excel</a>
+                            <a class="dropdown-item" href="{{ route('peliculas.export-pdf', $paramsExportar) }}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> PDF</a>
                         </div>
                     </div>
                 @endcan
@@ -547,13 +565,17 @@
         </div>
 
         {{-- Resumen: cada tarjeta filtra por estado --}}
-        <div class="mv-stats" aria-label="Resumen del catálogo">
+        @php $coloresPelicula = ['primary' => 'indigo', 'success' => 'green', 'warning' => 'orange', 'info' => 'pink']; @endphp
+        <div class="cc-grid cc-grid--en-tarjeta" aria-label="Resumen del catálogo">
             @foreach ($tarjetas as $valor => $t)
-                <a href="{{ route('peliculas.index', $valor === '' ? $paramsSinEstado : array_merge($paramsSinEstado, ['estado_filtro' => $valor])) }}"
-                   class="mv-stat mv-stat--{{ $t['tone'] }} {{ $estadoActual === $valor ? 'is-active' : '' }}">
-                    <span class="mv-stat__icon"><i class="fas {{ $t['icon'] }}"></i></span>
-                    <span><small>{{ $t['label'] }}</small><strong>{{ number_format($t['value']) }}</strong></span>
-                </a>
+                <x-kpi-color
+                    :color="$coloresPelicula[$t['tone']] ?? 'teal'"
+                    :icono="'fas ' . $t['icon']"
+                    :etiqueta="$t['label']"
+                    :valor="number_format($t['value'])"
+                    :href="route('peliculas.index', $valor === '' ? $paramsSinEstado : array_merge($paramsSinEstado, ['estado_filtro' => $valor]))"
+                    :enlace="$estadoActual === $valor ? 'Viendo' : 'Filtrar'"
+                    :class="$estadoActual === $valor ? 'is-active' : ''" />
             @endforeach
         </div>
 
@@ -583,6 +605,11 @@
                 <option value="media" @selected(request('duracion_filtro') === 'media')>Media (90–120 min)</option>
                 <option value="larga" @selected(request('duracion_filtro') === 'larga')>Larga (&gt; 120 min)</option>
             </select>
+            <select name="orden" class="mv-select" aria-label="Ordenar" onchange="this.form.submit()">
+                <option value="">Más recientes</option>
+                <option value="titulo" @selected($orden === 'titulo')>Título A-Z</option>
+                <option value="populares" @selected($orden === 'populares')>Más alquiladas</option>
+            </select>
             @if ($hasMovieFilters)
                 <a href="{{ route('peliculas.index') }}" class="mv-clear" title="Quitar filtros"><i class="fas fa-times"></i> Limpiar</a>
             @endif
@@ -609,6 +636,7 @@
                             <th>Película</th>
                             <th>Duración</th>
                             <th>Categoría</th>
+                            <th>Alquileres</th>
                             <th>Estado</th>
                             <th class="text-right">Acciones</th>
                         </tr>
@@ -619,6 +647,7 @@
                                 $activo = $pelicula->alquilerActivo;
                                 $estadoOp = $pelicula->estado_operativo;
                                 $duracion = (int) $pelicula->duracion;
+                                $textoDuracion = $duracion ? trim((intdiv($duracion, 60) ? intdiv($duracion, 60) . ' h ' : '') . ($duracion % 60 ? ($duracion % 60) . ' min' : '')) : '—';
                             @endphp
                             <tr class="{{ $activo ? 'is-live' : '' }}">
                                 <td>
@@ -632,6 +661,8 @@
                                         <div class="mv-movie__copy">
                                             <a href="{{ route('peliculas.show', $pelicula) }}" class="mv-movie__title">{{ $pelicula->titulo }}</a>
                                             <small>#{{ $pelicula->id }}@if ($pelicula->formato) · <span class="mv-format">{{ $pelicula->formato }}</span>@endif</small>
+                                            <small class="mv-solo-celular">{{ $textoDuracion }} · {{ $pelicula->categoria?->nombre ?? 'Sin categoría' }}</small>
+                                            <small class="mv-solo-celular">{{ $estadoOp === 'alquilada' ? 'En función' : $pelicula->estado_operativo_label }} · {{ $pelicula->alquileres_count === 1 ? '1 alquiler' : $pelicula->alquileres_count . ' alquileres' }}</small>
                                             @if ($activo)
                                                 <small class="mv-live">
                                                     <span class="mv-live__dot"></span>
@@ -642,8 +673,9 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="mv-muted">{{ $duracion ? (intdiv($duracion, 60) ? intdiv($duracion, 60) . ' h ' : '') . ($duracion % 60 ? ($duracion % 60) . ' min' : '') : '—' }}</td>
+                                <td class="mv-muted">{{ $textoDuracion }}</td>
                                 <td>{{ $pelicula->categoria?->nombre ?? 'Sin categoría' }}</td>
+                                <td class="mv-muted">{{ $pelicula->alquileres_count === 1 ? '1 vez' : $pelicula->alquileres_count . ' veces' }}</td>
                                 <td>
                                     <span class="mv-badge mv-badge--{{ $estadoOp }}">
                                         <i class="fas {{ $estadoOp === 'alquilada' ? 'fa-play' : ($estadoOp === 'proxima_a_estrenar' ? 'fa-star' : 'fa-check') }}"></i>
@@ -686,7 +718,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5">
+                                <td colspan="6">
                                     <div class="mv-empty">
                                         <i class="fas fa-film"></i>
                                         <strong>{{ $busqueda !== '' ? 'Ninguna película coincide con "' . $busqueda . '"' : 'No hay películas con estos filtros' }}</strong>
@@ -742,15 +774,15 @@
                     <div class="row g-4">
                         <div class="col-12">
                             <label for="titulo" class="form-label">Título de la Película <span class="text-danger">*</span></label>
-                            <input type="text" name="titulo" id="titulo" class="form-control" placeholder="Ej: El Padrino" required>
+                            <input type="text" name="titulo" id="titulo" value="{{ old('titulo') }}" class="form-control" placeholder="Ej: El Padrino" required>
                         </div>
 
                         <div class="col-md-6">
                             <label class="form-label">Duración <span class="text-danger">*</span></label>
                             <div class="duration-group">
-                                <input type="number" name="horas" id="horas" class="form-control" placeholder="Horas" min="0" required>
+                                <input type="number" name="horas" id="horas" value="{{ old('horas') }}" class="form-control" placeholder="Horas" min="0" required>
                                 <span class="duration-unit" aria-hidden="true">h</span>
-                                <input type="number" name="minutos" id="minutos" class="form-control" placeholder="Min" min="0" max="59" required>
+                                <input type="number" name="minutos" id="minutos" value="{{ old('minutos') }}" class="form-control" placeholder="Min" min="0" max="59" required>
                                 <span class="duration-unit" aria-hidden="true">min</span>
                             </div>
                         </div>
@@ -758,19 +790,19 @@
                         <div class="col-md-6">
                             <label for="formato" class="form-label">Formato <span class="text-danger">*</span></label>
                             <select name="formato" id="formato" class="form-select" required>
-                                <option value="" selected disabled>Seleccionar...</option>
-                                <option value="Blu-ray">BLU-RAY</option>
-                                <option value="DVD">DVD</option>
-                                <option value="4K UHD">4K UHD</option>
+                                <option value="" @selected(! old('formato')) disabled>Seleccionar...</option>
+                                @foreach (['BLU-RAY', 'DVD', '4K UHD'] as $opcionFormato)
+                                    <option value="{{ $opcionFormato }}" @selected(old('formato') === $opcionFormato)>{{ $opcionFormato }}</option>
+                                @endforeach
                             </select>
                         </div>
 
                         <div class="col-md-6">
                             <label for="categoria_id" class="form-label">Categoría <span class="text-danger">*</span></label>
                             <select name="categoria_id" id="categoria_id" class="form-select" required>
-                                <option value="" selected disabled>Selecciona una categoría</option>
+                                <option value="" @selected(! old('categoria_id')) disabled>Selecciona una categoría</option>
                                 @foreach($categorias as $categoria)
-                                    <option value="{{ $categoria->id }}">{{ $categoria->nombre }}</option>
+                                    <option value="{{ $categoria->id }}" @selected((string) old('categoria_id') === (string) $categoria->id)>{{ $categoria->nombre }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -793,25 +825,25 @@
                                 <div class="col-12 estreno-fields__heading"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Configura la información del estreno</div>
                                 <div class="col-12 estreno-fields__hint">Añade un póster para que la película se vea correctamente en la vitrina y en la pantalla TV.</div>
                                 <div class="col-md-7">
-                                    <label for="imagen_estreno" class="form-label">Poster / imagen de estreno <span class="text-danger">*</span></label>
+                                    <label for="imagen_estreno" class="form-label">Póster / imagen de estreno <span class="text-danger">*</span></label>
                                     <input type="file" name="imagen_estreno" id="imagen_estreno" class="form-control" accept="image/png,image/jpeg,image/jpg,image/webp">
-                                    <small class="text-muted">Ideal en formato vertical para que se vea mejor en la galeria.</small>
+                                    <small class="text-muted">Ideal en formato vertical para que se vea mejor en la galería.</small>
                                 </div>
 
                                 <div class="col-md-5">
-                                    <label for="orden_estreno" class="form-label">Orden de aparicion</label>
+                                    <label for="orden_estreno" class="form-label">Orden de aparición</label>
                                     <input type="number" min="1" max="999" name="orden_estreno" id="orden_estreno" class="form-control" placeholder="1">
-                                    <small class="text-muted">Menor numero = aparece primero.</small>
+                                    <small class="text-muted">Menor número = aparece primero.</small>
                                 </div>
 
                                 <div class="col-12">
                                     <label for="imagen_estreno_url" class="form-label">O pegar enlace</label>
                                     <input type="url" name="imagen_estreno_url" id="imagen_estreno_url" class="form-control" placeholder="https://...">
-                                    <small class="text-muted">Acepta URL directa de imagen o una pagina desde donde se pueda extraer el poster.</small>
+                                    <small class="text-muted">Acepta el enlace directo de una imagen o una página de donde se pueda extraer el póster.</small>
 
                                     <div class="poster-search-row">
                                         <button type="button" class="btn btn-outline-primary btn-sm" id="buscarPosterBtn">
-                                            <i class="fas fa-search me-1"></i> Buscar poster
+                                            <i class="fas fa-search me-1"></i> Buscar póster
                                         </button>
                                         <small class="poster-search-note">Busca por el título y elige una sugerencia.</small>
                                     </div>
@@ -867,8 +899,9 @@
                     <div>
                         <strong class="text-dark">Formato requerido:</strong>
                         <p class="mb-2 text-muted small">
-                            El archivo Excel debe contener columnas con los encabezados: 
-                            <code style="color: #e74a3b;">Título, Duración (minutos), Formato, Categoría, Estado</code>.
+                            El archivo debe tener estas columnas:
+                            <code style="color: #e74a3b;">Título, Duración (minutos), Formato, Categoría</code>.
+                            Las que ya existen o tengan datos incompletos no se importan, y te avisamos cuáles fueron.
                         </p>
                         <a href="{{ asset('plantillas/plantilla_peliculas.xlsx') }}" class="text-decoration-none fw-bold text-success">
                             <i class="fas fa-download me-1"></i> Descargar plantilla de ejemplo
@@ -887,12 +920,12 @@
                         </div>
                         
                         <h6 class="fw-bold text-dark">Sube tu archivo Excel aquí</h6>
-                        <p class="text-muted small mb-4">Formatos aceptados: .xlsx, .xls, .csv</p>
+                        <p class="text-muted small mb-4">Formatos aceptados: .xlsx y .csv</p>
                         
                         <label for="file" class="btn btn-outline-success rounded-pill px-4 py-2 fw-bold shadow-sm" style="cursor: pointer;">
                             <i class="fas fa-folder-open me-2"></i> Seleccionar Archivo
                         </label>
-                        <input type="file" id="file" name="file" class="d-none" required accept=".xlsx, .xls, .csv" 
+                        <input type="file" id="file" name="file" class="d-none" required accept=".xlsx,.csv" 
                                onchange="mostrarNombreArchivo(this)">
                         
                         <p id="fileName" class="mt-3 mb-0 text-muted fst-italic small">Ningún archivo seleccionado</p>
@@ -918,14 +951,14 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow rounded-3">
             <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title">Confirmar eliminacion</h5>
+                <h5 class="modal-title">Confirmar eliminación</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body text-center p-4">
                 <i class="fas fa-exclamation-triangle fa-3x text-warning mb-3"></i>
-                <p>Introduce el codigo de administrador para eliminar:</p>
+                <p>Escribe el código de administrador para eliminar:</p>
                 <h5 id="peliculaNombre" class="font-weight-bold mb-3"></h5>
-                <input type="password" id="codigo_admin" class="form-control text-center rounded-pill" placeholder="Codigo admin">
+                <input type="password" id="codigo_admin" class="form-control text-center rounded-pill" placeholder="Código admin" autocomplete="off">
                 <p id="mensajeError" class="text-danger mt-2 font-weight-bold"></p>
             </div>
             <div class="modal-footer justify-content-center">
@@ -1102,6 +1135,10 @@
             posterSuggestions.classList.add('d-none');
         };
 
+        const escapeHtml = (valor) => String(valor ?? '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
         const renderPosterSuggestions = (items) => {
             if (!posterSuggestions) {
                 return;
@@ -1109,7 +1146,7 @@
 
             if (!items.length) {
                 clearPosterSuggestions();
-                setPosterSearchFeedback('No encontre posters para ese titulo. Intenta con un nombre mas corto o mas preciso.', 'warning');
+                setPosterSearchFeedback('No encontré pósteres para ese título. Intenta con un nombre más corto o más preciso.', 'warning');
                 return;
             }
 
@@ -1118,13 +1155,13 @@
                     <button
                         type="button"
                                 class="btn poster-suggestion-card"
-                        data-image="${item.image}"
-                        data-tmdb-id="${item.tmdb_id || ''}"
+                        data-image="${escapeHtml(item.image)}"
+                        data-tmdb-id="${escapeHtml(item.tmdb_id || '')}"
                     >
-                                <img src="${item.thumbnail || item.image}" alt="Póster sugerido: ${item.title}" loading="lazy">
-                                <span class="poster-suggestion-card__title">${item.title}</span>
-                                <span class="poster-suggestion-card__meta">${item.subtitle || 'Poster sugerido'}</span>
-                                <span class="poster-suggestion-card__source">Fuente: ${item.source || 'Web'}</span>
+                                <img src="${escapeHtml(item.thumbnail || item.image)}" alt="Póster sugerido: ${escapeHtml(item.title)}" loading="lazy">
+                                <span class="poster-suggestion-card__title">${escapeHtml(item.title)}</span>
+                                <span class="poster-suggestion-card__meta">${escapeHtml(item.subtitle || 'Poster sugerido')}</span>
+                                <span class="poster-suggestion-card__source">Fuente: ${escapeHtml(item.source || 'Web')}</span>
                     </button>
                 </div>
             `).join('');
@@ -1186,7 +1223,7 @@
             const query = tituloInput?.value?.trim() || '';
             if (!query) {
                 clearPosterSuggestions();
-                setPosterSearchFeedback('Primero escribe el titulo de la pelicula.', 'warning');
+                setPosterSearchFeedback('Primero escribe el título de la película.', 'warning');
                 tituloInput?.focus();
                 return;
             }
@@ -1284,9 +1321,18 @@
             clearPosterSuggestions();
         });
 
+        // Si el servidor rechazó el formulario, vuelve abierto y con lo escrito
+        const volverConErrores = {{ $errors->hasAny(['titulo', 'horas', 'minutos', 'formato', 'categoria_id', 'imagen_estreno', 'imagen_estreno_url']) ? 'true' : 'false' }};
+        let conservarFormulario = volverConErrores;
+
         $('#addMovieModal')
             .off('show.bs.modal.peliculasCategorias')
             .on('show.bs.modal.peliculasCategorias', function () {
+                if (conservarFormulario) {
+                    conservarFormulario = false;
+                    return;
+                }
+
                 if (estrenoToggle) {
                     estrenoToggle.checked = false;
                 }
@@ -1345,7 +1391,7 @@
             .on('click.peliculasDelete', async function() {
                 const codigo = $('#codigo_admin').val().trim();
                 if (!codigo) {
-                    $('#mensajeError').text('Ingresa el codigo.');
+                    $('#mensajeError').text('Ingresa el código.');
                     return;
                 }
 
@@ -1369,9 +1415,21 @@
                     modalEliminar.hide();
                     Swal.fire('Eliminado', data.success, 'success').then(() => location.reload());
                 } catch (err) {
-                    $('#mensajeError').text('Error en la peticion.');
+                    $('#mensajeError').text('No se pudo conectar. Inténtalo de nuevo.');
                 }
             });
+
+        if (volverConErrores) {
+            new bootstrap.Modal(document.getElementById('addMovieModal')).show();
+        }
+
+        // Enter confirma la eliminación, como el botón
+        $('#codigo_admin').off('keydown.peliculasDelete').on('keydown.peliculasDelete', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                $('#confirmarEliminar').trigger('click');
+            }
+        });
 
         // Fallback independiente para que el bloque de estreno se abra incluso
         // si la página se inicializa después de una navegación parcial.

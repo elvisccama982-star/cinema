@@ -10,6 +10,7 @@ use App\Http\Controllers\CategoriaController;
 use App\Http\Controllers\CategoriaProductoController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\ClientePortalController;
+use App\Http\Controllers\DosPasosController;
 use App\Http\Controllers\CobroController;
 use App\Http\Controllers\CompanySettingController;
 use App\Http\Controllers\DashboardController;
@@ -24,7 +25,6 @@ use App\Http\Controllers\ReniecSettingsController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalaController;
-use App\Http\Controllers\SalasEnVivoController;
 use App\Http\Controllers\SucursalController;
 use App\Http\Controllers\SupervisionController;
 use App\Http\Controllers\UserController;
@@ -47,9 +47,11 @@ use Illuminate\Support\Facades\Storage;
 Route::get('/media/{path}', function (string $path) {
     $path = ltrim(str_replace('\\', '/', $path), '/');
 
-    abort_if($path === '' || str_contains($path, '..') || ! Storage::disk('public')->exists($path), 404);
+    // Solo imágenes: un documento guardado aquí por error no debe quedar a la vista
+    abort_if($path === '' || str_contains($path, '..') || ! preg_match('/\.(jpe?g|png|gif|webp)$/i', $path) || ! Storage::disk('public')->exists($path), 404);
 
-    return Storage::disk('public')->response($path, null, [
+    // Como archivo (y no en partes): permite retomar una descarga cortada pidiendo solo lo que falta (Range)
+    return response()->file(Storage::disk('public')->path($path), [
         'Cache-Control' => 'public, max-age=86400',
     ]);
 })->where('path', '.*')->name('media.file');
@@ -59,10 +61,10 @@ Route::get('/', function () {
 });
 
 Route::get('/portal-cliente', [ClientePortalController::class, 'index'])
-    ->middleware('throttle:20,1')
+    ->middleware('throttle:20,1,portal-ver')
     ->name('portal.cliente');
 Route::post('/portal-cliente', [ClientePortalController::class, 'consultar'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:10,1,portal-consultar')
     ->name('portal.cliente.consultar');
 
 Route::get('/estrenos', [PeliculaController::class, 'estrenos'])->name('peliculas.estrenos');
@@ -86,6 +88,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/ingresos-diarios', [DashboardController::class, 'ingresosDiarios'])->name('dashboard.ingresos-diarios');
     Route::get('/dashboard-personal', [DashboardPersonalController::class, 'index'])->name('dashboard.personal');
     Route::get('/busqueda-global', [GlobalSearchController::class, 'index'])->name('global-search.index');
+    Route::get('/notificaciones', fn () => view('layouts.partials.hp-notificaciones'))->name('notificaciones.panel');
     Route::get('/session/status', function (Request $request) {
         return response()->json([
             'success' => true,
@@ -99,6 +102,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/profile/dos-pasos', [DosPasosController::class, 'iniciar'])->name('dos-pasos.iniciar');
+    Route::post('/profile/dos-pasos/confirmar', [DosPasosController::class, 'confirmar'])->middleware('throttle:10,1,activar-dos-pasos')->name('dos-pasos.confirmar');
+    Route::post('/profile/dos-pasos/cancelar', [DosPasosController::class, 'cancelar'])->name('dos-pasos.cancelar');
+    Route::post('/profile/dos-pasos/codigos', [DosPasosController::class, 'nuevosCodigos'])->name('dos-pasos.codigos');
+    Route::delete('/profile/dos-pasos', [DosPasosController::class, 'desactivar'])->name('dos-pasos.desactivar');
 
     // Películas, categorías y salas
     Route::get('/peliculas/search', [PeliculaController::class, 'search'])->name('peliculas.search');
@@ -114,8 +122,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/categorias/json', [CategoriaController::class, 'obtenerCategorias'])->name('categorias.json');
     Route::resource('categorias', CategoriaController::class);
 
-    Route::get('/salas-en-vivo', [SalasEnVivoController::class, 'index'])->name('salas.en-vivo');
-    Route::get('/salas-en-vivo/tarjetas', [SalasEnVivoController::class, 'tarjetas'])->name('salas.en-vivo.tarjetas');
     Route::get('/salas/exportar-pdf', [SalaController::class, 'exportToPDF'])->name('salas.export-pdf');
     Route::post('/salas/{id}/eliminar', [SalaController::class, 'eliminarConCodigo'])->name('salas.eliminar');
     Route::resource('salas', SalaController::class);
@@ -128,7 +134,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/productos/lista', [ProductoController::class, 'listarProductos'])->name('productos.lista');
     Route::get('/productos/open-food-facts/lookup', [ProductoController::class, 'lookupOpenFoodFacts'])->name('productos.open-food-facts.lookup');
     Route::get('/productos/open-food-facts/search', [ProductoController::class, 'searchOpenFoodFactsByName'])->name('productos.open-food-facts.search');
-    Route::post('/productos/{id}/vender', [ProductoController::class, 'vender'])->name('productos.vender');
     Route::post('/productos/{producto}/ajustar-stock', [ProductoController::class, 'ajustarStock'])->name('productos.stock.adjust');
     Route::resource('productos', ProductoController::class);
     Route::get('/productos-listado', [ProductoController::class, 'listarProductos'])->name('productos.listar');
@@ -186,6 +191,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/caja/ticket/{caja}', [CajaController::class, 'ticket'])->name('caja.ticket');
     Route::get('/caja/ticket/{caja}/pdf', [CajaController::class, 'ticketPdf'])->name('caja.ticket.pdf');
     Route::get('/caja/reporte-diario', [CajaController::class, 'reporteDiario'])->name('caja.reporte-diario');
+    Route::get('/yapes', [\App\Http\Controllers\YapeController::class, 'index'])->name('yapes.index');
+    Route::get('/yapes/exportar', [\App\Http\Controllers\YapeController::class, 'exportar'])->name('yapes.exportar');
+    Route::get('/yapes/esperar', [\App\Http\Controllers\YapeController::class, 'esperar'])->name('yapes.esperar');
+    Route::get('/yapes/nuevos', [\App\Http\Controllers\YapeController::class, 'nuevos'])->name('yapes.nuevos');
+    Route::post('/yapes/revisar', [\App\Http\Controllers\YapeController::class, 'revisar'])->name('yapes.revisar');
     Route::get('/caja/reporte-diario/excel', [CajaController::class, 'exportarReporteDiarioExcel'])->name('caja.reporte-diario.excel');
     Route::get('/caja/reporte-diario/pdf', [CajaController::class, 'exportarReporteDiarioPdf'])->name('caja.reporte-diario.pdf');
     Route::get('/caja/reporte-diario/vista-correo', [CajaController::class, 'vistaCorreoReporteDiario'])->name('caja.reporte-diario.vista-correo');
@@ -204,6 +214,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/usuarios/{id}/estado', [UserController::class, 'cambiarEstado']);
     Route::put('/usuarios/{user}/permisos', [UserPermissionController::class, 'update'])->name('usuarios.permissions.update');
     Route::post('/usuarios/{user}/desbloquear', [UserController::class, 'desbloquear'])->name('usuarios.unlock');
+    Route::post('/usuarios/{user}/quitar-dos-pasos', [UserController::class, 'quitarDosPasos'])->name('usuarios.quitar-dos-pasos');
     Route::post('/usuarios/{user}/resetear-clave', [UserController::class, 'resetPassword'])->name('usuarios.reset-password');
     Route::post('/usuarios/{user}/enviar-credencial', [UserController::class, 'sendCredentialsEmail'])->name('usuarios.send-credentials');
     Route::post('/usuarios/{user}/enviar-credencial-whatsapp', [UserController::class, 'sendCredentialsWhatsApp'])->name('usuarios.send-credentials-whatsapp');

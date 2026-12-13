@@ -31,10 +31,10 @@ class SidebarMenuBuilder
             self::submenu('Caja y cobros', 'fas fa-cash-register', [
                 self::item($cajaAbierta ? 'Cierre de caja' : 'Apertura de caja', $cajaAbierta ? 'caja/cierre' : 'caja/apertura', $cajaAbierta ? 'cash.close' : 'cash.open', $cajaAbierta ? 'fas fa-lock' : 'fas fa-lock-open', $cajaAbierta ? 'success' : 'secondary', $cajaAbierta ? 'ACTIVA' : null, $cajaAbierta ? 'success' : 'secondary'),
                 self::item('Cobros', 'cobros', 'cash.view', 'fas fa-hand-holding-usd', 'green'),
+                self::item('Yapes recibidos', 'yapes', 'cash.view', 'fas fa-mobile-alt', 'purple'),
                 self::item('Reporte diario', 'caja/reporte-diario', 'cash.view', 'fas fa-file-invoice-dollar', 'teal'),
             ], $cajaAbierta ? 'Abierta' : 'Cerrada', $cajaAbierta ? 'success' : 'secondary', 'green'),
             self::submenu('Servicios y ventas', 'fas fa-bolt', [
-                self::item('Salas en vivo', 'salas-en-vivo', 'services.view', 'fas fa-broadcast-tower', 'teal'),
                 self::item('Servicios', 'alquileres', 'services.view', 'fas fa-handshake', 'teal'),
                 self::item('Punto de venta', 'ventas/crear', 'sales.create', 'fas fa-cart-plus', 'success'),
                 self::item('Ventas registradas', 'ventas', 'sales.view', 'fas fa-receipt', 'indigo'),

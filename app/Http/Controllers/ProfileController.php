@@ -8,7 +8,9 @@ use App\Models\Alquiler;
 use App\Models\Caja;
 use App\Models\Cobro;
 use App\Models\Venta;
+use App\Models\CompanySetting;
 use App\Support\AuditLogger;
+use App\Support\Totp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class ProfileController extends Controller
 {
@@ -39,7 +42,15 @@ class ProfileController extends Controller
             ->limit(5)
             ->get(['event', 'status', 'ip_address', 'user_agent', 'happened_at']);
 
-        return view('profile.edit', compact('user', 'actividad', 'accesos'));
+        // Solo mientras se está activando: el secreto vive en la sesión hasta confirmarlo
+        $secreto = $user->tieneDosPasos() ? null : $request->session()->get('dos_pasos.secreto_nuevo');
+        $dosPasosQr = $secreto
+            ? (string) QrCode::format('svg')->size(190)->margin(1)->generate(Totp::uri($secreto, $user->username ?: $user->email, CompanySetting::current()->display_name))
+            : null;
+        $dosPasosClave = $secreto ? trim(chunk_split($secreto, 4, ' ')) : null;
+        $dosPasosRestantes = count($user->two_factor_recovery_codes ?? []);
+
+        return view('profile.edit', compact('user', 'actividad', 'accesos', 'dosPasosQr', 'dosPasosClave', 'dosPasosRestantes'));
     }
 
     /**

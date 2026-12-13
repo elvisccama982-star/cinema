@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Categoria;
 use App\Models\Pelicula;
+use App\Support\EnlaceExterno;
 use App\Support\EstadoRecursos;
 use App\Support\AdminCodeGuard;
 use App\Support\AuditLogger;
 use App\Support\PdfBranding;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -23,53 +25,15 @@ class PeliculaController extends Controller
         $this->requireAnyPermission(['movies.view']);
 
         $estadoFiltro = $request->string('estado_filtro')->toString();
-        $formatoFiltro = $request->string('formato')->toString();
         $duracionFiltro = $request->string('duracion_filtro')->toString();
-
-        $query = Pelicula::with([
-            'categoria',
-            'alquilerActivo.sala',
-            'alquilerActivo.clienteRegistro',
-            'alquilerActivo.productos',
-            'alquilerActivo.ventas.detalles.producto',
-            'alquilerActivo.registradoPor',
-        ])->withCount('alquileres');
-
-        if ($request->filled('categoria_id')) {
-            $query->where('categoria_id', $request->categoria_id);
-        }
-
-        if ($formatoFiltro !== '') {
-            $query->where('formato', $formatoFiltro);
-        }
-
-        if ($request->filled('search')) {
-            $query->where('titulo', 'like', '%' . $request->input('search') . '%');
-        }
-
-        // "En función" = tiene un servicio en curso (los cancelados y pagados ya no cuentan)
+        $orden = $request->string('orden')->toString();
         $enFuncion = fn ($rentalsQuery) => $rentalsQuery->where('estado', 'pendiente');
-
-        if ($estadoFiltro === 'alquilada') {
-            $query->whereHas('alquileres', $enFuncion);
-        } elseif ($estadoFiltro === 'proxima_a_estrenar') {
-            $query->where('mostrar_en_estrenos', true)->whereDoesntHave('alquileres', $enFuncion);
-        } elseif ($estadoFiltro === 'disponible') {
-            $query->where('mostrar_en_estrenos', false)->whereDoesntHave('alquileres', $enFuncion);
-        }
-
-        if ($duracionFiltro === 'corta') {
-            $query->where('duracion', '<', 90);
-        } elseif ($duracionFiltro === 'media') {
-            $query->whereBetween('duracion', [90, 120]);
-        } elseif ($duracionFiltro === 'larga') {
-            $query->where('duracion', '>', 120);
-        }
 
         $porPagina = min(max($request->integer('entries', 10), 5), 100);
 
-        $peliculas = $query
-            ->orderByDesc('id')
+        $peliculas = $this->filtrar($request)
+            ->with(['categoria', 'alquilerActivo.sala', 'alquilerActivo.clienteRegistro'])
+            ->withCount('alquileres')
             ->paginate($porPagina)
             ->withQueryString(); // conservar filtros y búsqueda al cambiar de página
 
@@ -88,7 +52,57 @@ class PeliculaController extends Controller
             ->orderBy('formato')
             ->pluck('formato');
 
-        return view('peliculas.index', compact('peliculas', 'categorias', 'formatos', 'estadoFiltro', 'duracionFiltro', 'resumen', 'porPagina'));
+        return view('peliculas.index', compact('peliculas', 'categorias', 'formatos', 'estadoFiltro', 'duracionFiltro', 'resumen', 'porPagina', 'orden'));
+    }
+
+    /** Lista y exportaciones usan los mismos filtros: se exporta lo que se está viendo. */
+    private function filtrar(Request $request)
+    {
+        $query = Pelicula::query();
+        $enFuncion = fn ($rentalsQuery) => $rentalsQuery->where('estado', 'pendiente');
+        $estado = $request->string('estado_filtro')->toString();
+        $duracion = $request->string('duracion_filtro')->toString();
+
+        $query->when($request->filled('categoria_id'), fn ($q) => $q->where('categoria_id', $request->input('categoria_id')));
+        $query->when($request->filled('formato'), fn ($q) => $q->where('formato', $request->string('formato')->toString()));
+        $query->when($request->filled('search'), fn ($q) => $q->where('titulo', 'like', '%' . $request->input('search') . '%'));
+
+        // "En función" = tiene un servicio en curso (los cancelados y pagados ya no cuentan)
+        if ($estado === 'alquilada') {
+            $query->whereHas('alquileres', $enFuncion);
+        } elseif ($estado === 'proxima_a_estrenar') {
+            $query->where('mostrar_en_estrenos', true)->whereDoesntHave('alquileres', $enFuncion);
+        } elseif ($estado === 'disponible') {
+            $query->where('mostrar_en_estrenos', false)->whereDoesntHave('alquileres', $enFuncion);
+        }
+
+        if ($duracion === 'corta') {
+            $query->where('duracion', '<', 90);
+        } elseif ($duracion === 'media') {
+            $query->whereBetween('duracion', [90, 120]);
+        } elseif ($duracion === 'larga') {
+            $query->where('duracion', '>', 120);
+        }
+
+        match ($request->string('orden')->toString()) {
+            'titulo' => $query->orderBy('titulo'),
+            'populares' => $query->withCount('alquileres')->orderByDesc('alquileres_count')->orderBy('titulo'),
+            default => $query->orderByDesc('id'),
+        };
+
+        return $query;
+    }
+
+    /** Un solo nombre por formato: evita "BLUA-RAY" o "bluu" al crear, editar o importar. */
+    private function normalizarFormato(string $formato): string
+    {
+        $limpio = mb_strtoupper(trim($formato));
+
+        return match (true) {
+            str_starts_with($limpio, 'BLU') => 'BLU-RAY',
+            str_starts_with($limpio, '4K') => '4K UHD',
+            default => $limpio,
+        };
     }
 
     public function estrenos()
@@ -175,10 +189,14 @@ class PeliculaController extends Controller
             ? (int) $validated['duracion']
             : (((int) $request->horas * 60) + (int) $request->minutos);
 
+        if ($duracion < 1) {
+            return back()->withInput()->withErrors(['horas' => 'Indica la duración de la película.']);
+        }
+
         $pelicula = Pelicula::create([
             'titulo' => $validated['titulo'],
             'duracion' => $duracion,
-            'formato' => $validated['formato'],
+            'formato' => $this->normalizarFormato($validated['formato']),
             'categoria_id' => $validated['categoria_id'],
             'estado' => 'disponible',
             'sinopsis' => $validated['sinopsis'] ?? null,
@@ -197,7 +215,7 @@ class PeliculaController extends Controller
 
         return redirect()
             ->route('peliculas.index')
-            ->with('success', 'Pelicula guardada correctamente.');
+            ->with('success', 'Película guardada correctamente.');
     }
 
     public function show(Pelicula $pelicula)
@@ -234,7 +252,7 @@ class PeliculaController extends Controller
 
         $validated = $request->validate([
             'titulo' => 'required|string|max:255',
-            'duracion' => 'required|integer',
+            'duracion' => 'required|integer|min:1|max:1000',
             'formato' => 'required|string|max:255',
             'categoria_id' => 'required|exists:categorias,id',
             'estado' => 'sometimes|in:disponible,alquilada',
@@ -244,7 +262,21 @@ class PeliculaController extends Controller
             'imagen_estreno_url' => 'nullable|url|max:2048',
             'orden_estreno' => 'nullable|integer|min:1|max:999',
             'eliminar_imagen_estreno' => 'nullable|boolean',
+        ], [
+            'duracion.min' => 'La duración debe ser de al menos 1 minuto.',
+            'duracion.max' => 'La duración no puede pasar de 1000 minutos.',
+            'imagen_estreno.max' => 'La imagen no puede pesar más de 3 MB.',
+            'imagen_estreno.mimes' => 'La imagen debe ser JPG, PNG o WEBP.',
+            'imagen_estreno.image' => 'El archivo debe ser una imagen.',
+            'imagen_estreno_url.url' => 'El enlace del póster no es válido.',
+            'orden_estreno.min' => 'El orden debe ser 1 o mayor.',
+        ], [
+            'titulo' => 'título',
+            'duracion' => 'duración',
+            'categoria_id' => 'categoría',
         ]);
+
+        $datosAnteriores = $pelicula->only(['titulo', 'duracion', 'formato', 'categoria_id', 'mostrar_en_estrenos']);
 
         if ($request->boolean('eliminar_imagen_estreno') && $pelicula->imagen_estreno) {
             Storage::disk('public')->delete($pelicula->imagen_estreno);
@@ -292,9 +324,16 @@ class PeliculaController extends Controller
         // El estado no se elige a mano: "Alquilada" sin servicio ocultaba la película al crear servicios
         unset($validated['estado'], $validated['imagen_estreno'], $validated['imagen_estreno_url'], $validated['eliminar_imagen_estreno']);
 
+        $validated['formato'] = $this->normalizarFormato($validated['formato']);
+
         $pelicula->update($validated);
         $pelicula->save();
         EstadoRecursos::pelicula($pelicula->id);
+
+        AuditLogger::log('movies.updated', $pelicula, [
+            'antes' => $datosAnteriores,
+            'despues' => $pelicula->only(array_keys($datosAnteriores)),
+        ], 'Editó una película.');
 
         if ($isApi) {
             return response()->json([
@@ -306,7 +345,7 @@ class PeliculaController extends Controller
 
         return redirect()
             ->route('peliculas.index')
-            ->with('success', 'Pelicula actualizada correctamente.');
+            ->with('success', 'Película actualizada correctamente.');
     }
 
     public function destroy(Pelicula $pelicula)
@@ -413,7 +452,7 @@ class PeliculaController extends Controller
     /**
      * Una película con servicios registrados no se elimina: se perdería ese historial.
      */
-    private function motivoNoEliminable(Pelicula $pelicula): ?string
+    public function motivoNoEliminable(Pelicula $pelicula): ?string
     {
         $servicios = $pelicula->alquileres()->count();
 
@@ -428,7 +467,7 @@ class PeliculaController extends Controller
     {
         $this->requireAnyPermission(['movies.view']);
 
-        $perPage = $request->get('per_page', 5);
+        $perPage = $this->porPagina($request, 5);
         $page = $request->get('page', 1);
         $search = $request->get('search');
         $estado = $request->get('estado');
@@ -561,11 +600,11 @@ class PeliculaController extends Controller
         ]);
     }
 
-    public function exportToPDF()
+    public function exportToPDF(Request $request)
     {
         $this->requireAnyPermission(['movies.view']);
 
-        $peliculas = Pelicula::with('categoria')->get();
+        $peliculas = $this->filtrar($request)->with('categoria')->get();
         $branding = PdfBranding::report('Reporte de peliculas', 'Catalogo general de peliculas registradas en el sistema.', [
             ['label' => 'Fecha de emision', 'value' => now('America/Lima')->format('d/m/Y H:i')],
             ['label' => 'Total registradas', 'value' => $peliculas->count() . ' peliculas'],
@@ -581,29 +620,127 @@ class PeliculaController extends Controller
     {
         $this->requireAnyPermission(['movies.create']);
 
-        $file = $request->file('file');
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,csv,txt|max:5120',
+        ], [
+            'file.required' => 'Selecciona un archivo para importar.',
+            'file.mimes' => 'El archivo debe ser Excel (.xlsx) o CSV.',
+            'file.max' => 'El archivo no puede pesar más de 5 MB.',
+        ]);
 
-        (new FastExcel())->import($file, function ($row) {
-            return Pelicula::create([
-                'titulo' => $row['titulo'],
-                'duracion' => $row['duracion'],
-                'formato' => $row['formato'],
-                'categoria_id' => $row['categoria_id'] ?? null,
-                'estado' => $row['estado'],
+        // El lector decide el tipo por la extensión, y el archivo subido no la conserva
+        $extension = strtolower($request->file('file')->getClientOriginalExtension()) === 'xlsx' ? 'xlsx' : 'csv';
+        $temporal = tempnam(sys_get_temp_dir(), 'peliculas') . '.' . $extension;
+        copy($request->file('file')->getRealPath(), $temporal);
+
+        try {
+            $filas = (new FastExcel())->import($temporal);
+            $filaEncabezado = 1;
+
+            // El Excel exportado con diseño trae logo y título arriba: se busca la fila con "Título"
+            $tieneTitulo = fn ($fila) => collect(array_keys((array) $fila))->contains(fn ($c) => Str::slug((string) $c, '_') === 'titulo');
+            if ($extension === 'xlsx' && $filas->isNotEmpty() && ! $tieneTitulo($filas->first())) {
+                $tabla = \PhpOffice\PhpSpreadsheet\IOFactory::load($temporal)->getActiveSheet()->toArray(null, true, false, false);
+                foreach (array_slice($tabla, 0, 20, true) as $i => $celdas) {
+                    if (collect($celdas)->contains(fn ($c) => Str::slug((string) $c, '_') === 'titulo')) {
+                        $encabezados = array_map(fn ($c) => (string) $c, $celdas);
+                        $filas = collect(array_slice($tabla, $i + 1))
+                            ->map(fn ($celdas) => array_combine($encabezados, array_pad(array_slice($celdas, 0, count($encabezados)), count($encabezados), null)));
+                        $filaEncabezado = $i + 1;
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $exception) {
+            return back()->with('error', 'No se pudo leer el archivo. Revisa que sea la plantilla en Excel o CSV.');
+        } finally {
+            @unlink($temporal);
+        }
+
+        $categorias = Categoria::all();
+        $existentes = Pelicula::pluck('titulo')->mapWithKeys(fn ($titulo) => [mb_strtoupper(trim($titulo)) => true])->all();
+        $nuevas = [];
+        $omitidas = [];
+
+        foreach ($filas as $indice => $fila) {
+            $datos = collect($fila)->mapWithKeys(fn ($valor, $columna) => [Str::slug((string) $columna, '_') => is_scalar($valor) ? trim((string) $valor) : '']);
+            $titulo = (string) ($datos['titulo'] ?? '');
+            $numero = $indice + $filaEncabezado + 1; // fila real en Excel, debajo del encabezado
+
+            if ($titulo === '' || str_starts_with(mb_strtoupper($titulo), 'EJEMPLO')) {
+                continue;
+            }
+
+            $duracion = (int) ($datos['duracion_minutos'] ?? $datos['duracion'] ?? 0);
+            $formato = (string) ($datos['formato'] ?? '');
+            $nombreCategoria = mb_strtoupper((string) ($datos['categoria'] ?? ''));
+            $categoria = $categorias->first(fn (Categoria $c) => mb_strtoupper($c->nombre) === $nombreCategoria)
+                ?? $categorias->firstWhere('id', (int) ($datos['categoria_id'] ?? 0));
+            $clave = mb_strtoupper($titulo);
+
+            $motivo = match (true) {
+                isset($existentes[$clave]) => 'ya existe',
+                $duracion < 1 => 'falta la duración',
+                $formato === '' => 'falta el formato',
+                ! $categoria => 'la categoría no existe',
+                default => null,
+            };
+
+            if ($motivo) {
+                $omitidas[] = "Fila $numero ($titulo): $motivo";
+
+                continue;
+            }
+
+            $existentes[$clave] = true;
+            $nuevas[] = [
+                'titulo' => $titulo,
+                'duracion' => $duracion,
+                'formato' => $this->normalizarFormato($formato),
+                'categoria_id' => $categoria->id,
+                'estado' => 'disponible',
                 'mostrar_en_estrenos' => false,
-            ]);
+            ];
+        }
+
+        DB::transaction(function () use ($nuevas) {
+            foreach ($nuevas as $datos) {
+                Pelicula::create($datos);
+            }
         });
 
-        return back()->with('success', 'Peliculas importadas correctamente.');
+        AuditLogger::log('movies.imported', null, ['importadas' => count($nuevas), 'omitidas' => count($omitidas)], 'Importó películas desde un archivo.');
+
+        $resultado = back()->with('success', count($nuevas) === 1 ? '1 película importada.' : count($nuevas) . ' películas importadas.');
+
+        return $omitidas === []
+            ? $resultado
+            : $resultado->with('error', count($omitidas) . ' filas no se importaron. ' . implode(' · ', array_slice($omitidas, 0, 5)) . (count($omitidas) > 5 ? ' · y más.' : ''));
     }
 
-    public function exportExcel()
+    public function exportExcel(Request $request)
     {
         $this->requireAnyPermission(['movies.view']);
 
-        $peliculas = Pelicula::all(['id', 'titulo', 'duracion', 'formato', 'categoria_id', 'estado']);
+        $filas = $this->filtrar($request)
+            ->with(['categoria', 'alquilerActivo'])
+            ->withCount('alquileres')
+            ->get()
+            ->map(fn (Pelicula $pelicula) => [
+                'ID' => $pelicula->id,
+                'Título' => $pelicula->titulo,
+                'Duración (minutos)' => (int) $pelicula->duracion,
+                'Formato' => $pelicula->formato,
+                'Categoría' => $pelicula->categoria?->nombre ?? '',
+                'Estado' => $pelicula->estado_operativo_label,
+                'Veces alquilada' => (int) $pelicula->alquileres_count,
+            ]);
 
-        return (new FastExcel($peliculas))->download('peliculas.xlsx');
+        return \App\Support\ExcelConDiseno::desdeFilas('Catálogo de películas', null, $filas, [
+            'ID' => 'entero',
+            'Duración (minutos)' => 'entero',
+            'Veces alquilada' => ['tipo' => 'entero', 'total' => true],
+        ])->descargar('peliculas_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     private function mapMovieForApi(Pelicula $pelicula): array
@@ -746,7 +883,11 @@ class PeliculaController extends Controller
 
     private function downloadEstrenoImageFromUrl(string $sourceUrl): ?string
     {
-        $payload = $this->resolveEstrenoImagePayload($sourceUrl);
+        try {
+            $payload = $this->resolveEstrenoImagePayload($sourceUrl);
+        } catch (\Throwable) {
+            return null;
+        }
 
         if (! $payload) {
             return null;
@@ -760,7 +901,12 @@ class PeliculaController extends Controller
 
     private function resolveEstrenoImagePayload(string $sourceUrl): ?array
     {
+        if (! EnlaceExterno::permitido($sourceUrl)) {
+            return null;
+        }
+
         $response = Http::timeout(15)
+            ->withOptions(EnlaceExterno::opciones())
             ->withHeaders(['User-Agent' => 'Mozilla/5.0 CineStation Estrenos Bot'])
             ->get($sourceUrl);
 
@@ -783,11 +929,12 @@ class PeliculaController extends Controller
 
         $imageUrl = $this->extractImageUrlFromHtml($response->body(), $sourceUrl);
 
-        if (! $imageUrl) {
+        if (! $imageUrl || ! EnlaceExterno::permitido($imageUrl)) {
             return null;
         }
 
         $imageResponse = Http::timeout(15)
+            ->withOptions(EnlaceExterno::opciones())
             ->withHeaders(['User-Agent' => 'Mozilla/5.0 CineStation Estrenos Bot'])
             ->get($imageUrl);
 

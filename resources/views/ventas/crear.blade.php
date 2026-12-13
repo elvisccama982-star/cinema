@@ -876,6 +876,8 @@
     .pv-total strong { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     #promotion-summary { margin-bottom: 8px; }
 
+    .pv-yape-hint { margin: 10px 0 0; padding: 9px 11px; border-radius: 12px; background: rgba(161, 59, 184, .1); color: #7e2a93; font-size: .8rem; font-weight: 600; line-height: 1.35; }
+    html[data-hp-theme="dark"] .pv-yape-hint { color: #e3a5f5; }
     .pv-metodos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .pv-metodo { position: relative; margin: 0; cursor: pointer; }
     .pv-metodo input { position: absolute; opacity: 0; pointer-events: none; }
@@ -903,6 +905,20 @@
         .pos-container .pv-lineas { max-height: none; overflow: visible; }
         .pv-barra { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 1030; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; padding: 10px 16px; border: 0; border-radius: 14px; background: var(--hp-primary); color: #fff; font-size: .9rem; font-weight: 700; box-shadow: 0 10px 24px rgba(15, 23, 42, .28); }
         .pv-barra.is-oculta { display: none; }
+    }
+
+    /* Celular: productos en 2 columnas */
+    @media (max-width: 575.98px) {
+        .pos-container .products-container > .row { margin-left: -5px; margin-right: -5px; }
+        .pos-container .product-item { padding-left: 5px; padding-right: 5px; margin-bottom: 10px !important; }
+        .pos-container .product-card { display: flex; flex-direction: column; }
+        .pos-container .product-img-container { height: 112px; flex: none; }
+        .pos-container .product-stock-badge { top: 6px; right: 6px; padding: 3px 6px; font-size: .6rem; }
+        .pos-container .product-info { display: flex; flex: 1; flex-direction: column; padding: 9px; }
+        .pos-container .product-title { display: -webkit-box; min-height: 2.5em; margin-bottom: 4px; overflow: hidden; line-height: 1.25; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+        .pos-container .product-price { margin-bottom: 8px; font-size: .92rem; }
+        .pos-container .btn-add-cart { min-height: 40px; margin-top: auto; padding: 6px 4px; font-size: .78rem; }
+        .pos-container .btn-add-cart i { margin-right: 5px !important; }
     }
 
     @media (pointer: coarse) {
@@ -952,7 +968,7 @@
                                 $vencido = $producto->fecha_vencimiento && \Carbon\Carbon::parse($producto->fecha_vencimiento)->lt(today());
                                 $agotado = $producto->stock <= 0;
                             @endphp
-                            <div class="col-lg-4 col-md-6 mb-4 product-item"
+                            <div class="col-6 col-lg-4 mb-4 product-item"
                                  data-category="{{ strtolower(preg_replace('/\s+/', '', optional($producto->categoria)->nombre ?? 'otros')) }}"
                                  data-search="{{ mb_strtolower($producto->nombre . ' ' . $producto->codigo_barras) }}"
                                  data-codigo="{{ $producto->codigo_barras }}">
@@ -1083,6 +1099,7 @@
                             <div class="pv-rapidos" id="pv-rapidos"></div>
                             <div class="pv-vuelto" id="pv-vuelto-fila"><span id="pv-vuelto-texto">Vuelto</span><span id="pv-vuelto">S/ 0.00</span></div>
                         </div>
+                        <p class="pv-yape-hint" id="pv-yape-hint" hidden><i class="fas fa-mobile-alt"></i> Al cobrar, la pantalla espera el Yape del cliente y registra la venta sola cuando llega al celular de caja.</p>
                     </div>
 
                     <button type="button" id="realizar_venta" class="btn btn-checkout" disabled>Agrega productos</button>
@@ -1102,6 +1119,7 @@
 <!-- Select2 (jQuery ya lo carga la plantilla; volver a cargarlo rompía sus plugins) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/espera-yape.js') }}?v={{ filemtime(public_path('js/espera-yape.js')) }}"></script>
 
 <script>
 // Inicializar Select2
@@ -1456,6 +1474,8 @@ function actualizarTotal() {
 
     $('#pv-pago').prop('hidden', !(directa && hayProductos));
     $('#pv-efectivo').prop('hidden', !efectivo);
+    const yape = $('input[name="pv_metodo"]:checked').val() === 'yape';
+    $('#pv-yape-hint').prop('hidden', !yape);
 
     if (!recibidoManual) $('#pv-recibido').val(formatMoney(total));
 
@@ -1476,7 +1496,7 @@ function actualizarTotal() {
     if (!registrando) {
         boton.textContent = !hayProductos
             ? 'Agrega productos'
-            : (directa ? 'Cobrar S/ ' + formatMoney(total) : (servicioElegido ? 'Cargar al servicio' : 'Selecciona el servicio'));
+            : (directa ? (yape ? 'Esperar Yape de S/ ' : 'Cobrar S/ ') + formatMoney(total) : (servicioElegido ? 'Cargar al servicio' : 'Selecciona el servicio'));
     }
 
     document.getElementById('pv-barra').classList.toggle('is-oculta', !hayProductos || panelVisible);
@@ -1642,12 +1662,8 @@ document.getElementById('realizar_venta').addEventListener('click', async functi
         if (!confirmacion.isConfirmed) return;
     }
 
-    // Evitar registrar la misma venta dos veces por doble clic
-    registrando = true;
-    boton.disabled = true;
-    boton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registrando…';
-
-    try {
+    // Registra la venta; yapeId enlaza el Yape que llegó al celular de caja
+    async function enviarVenta(yapeId) {
         const response = await fetch('{{ route('ventas.store') }}', {
             method: 'POST',
             headers: {
@@ -1661,14 +1677,61 @@ document.getElementById('realizar_venta').addEventListener('click', async functi
                 promotion_code: activePromotion ? activePromotion.code : null,
                 ...(clientMeta.esDirecta ? {
                     metodo_pago: $('input[name="pv_metodo"]:checked').val(),
-                    monto_pagado: montoRecibido(finalTotal)
+                    monto_pagado: montoRecibido(finalTotal),
+                    yape_id: yapeId || null
                 } : {})
             })
         });
 
         const data = await response.json().catch(() => ({ success: false, error: 'El servidor respondió con un error (' + response.status + ').' }));
+        if (!data.success) {
+            const error = new Error(data.error || 'Error desconocido');
+            error.yapeNoDisponible = !!data.yape_no_disponible;
+            throw error;
+        }
+        return data;
+    }
 
-        if (data.success) {
+    // Venta directa con Yape: se espera a que llegue el pago y se registra sola
+    if (clientMeta.esDirecta && $('input[name="pv_metodo"]:checked').val() === 'yape' && window.EsperaYape) {
+        registrando = true;
+        boton.disabled = true;
+        // EsperaYape se cierra al terminar de cobrar; luego se muestra el resultado
+        const registrarCon = async function (yapeId) {
+            const data = await enviarVenta(yapeId);
+            setTimeout(function () { ventaRegistrada(data); }, 0);
+        };
+        EsperaYape.iniciar({
+            monto: finalTotal,
+            url: '{{ route('yapes.esperar') }}',
+            alCobrar: function (yape) { return registrarCon(yape.id); },
+            alCobrarSinYape: function () { return registrarCon(null); },
+            alCancelar: function () { registrando = false; actualizarTotal(); },
+        });
+        return;
+    }
+
+    // Evitar registrar la misma venta dos veces por doble clic
+    registrando = true;
+    boton.disabled = true;
+    boton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registrando…';
+
+    try {
+        await ventaRegistrada(await enviarVenta(null));
+    } catch (error) {
+        console.error('Error:', error);
+        Swal.fire({
+            title: 'No se pudo registrar',
+            text: error.message || 'Ocurrió un error al procesar la venta',
+            icon: 'error',
+            confirmButtonColor: 'var(--hp-primary)'
+        });
+        registrando = false;
+        actualizarTotal();
+    }
+
+    async function ventaRegistrada(data) {
+        try {
             // Reflejar el stock nuevo en las tarjetas sin recargar la página
             Object.entries(data.stock || {}).forEach(([id, stock]) => {
                 const btn = document.querySelector(`.btn-add-cart[data-id="${id}"]`);
@@ -1716,21 +1779,11 @@ document.getElementById('realizar_venta').addEventListener('click', async functi
             $(`input[name="pv_tipo"][value="${SERVICIO_INICIAL ? 'servicio' : 'directa'}"], input[name="pv_metodo"][value="efectivo"]`).prop('checked', true);
             $('#alquiler_id').val(SERVICIO_INICIAL || '').trigger('change');
             renderCarrito();
-        } else {
-            throw new Error(data.error || 'Error desconocido');
+        } finally {
+            registrando = false;
+            actualizarTotal();
+            document.getElementById('buscarProducto').focus();
         }
-    } catch (error) {
-        console.error('Error:', error);
-        Swal.fire({
-            title: 'No se pudo registrar',
-            text: error.message || 'Ocurrió un error al procesar la venta',
-            icon: 'error',
-            confirmButtonColor: 'var(--hp-primary)'
-        });
-    } finally {
-        registrando = false;
-        actualizarTotal();
-        document.getElementById('buscarProducto').focus();
     }
 });
 

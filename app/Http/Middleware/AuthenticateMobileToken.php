@@ -33,13 +33,20 @@ class AuthenticateMobileToken
             ], 403);
         }
 
-        if ($user->locked_at) {
-            MobileTokenManager::revoke($token, $user, 'Cuenta bloqueada.');
-
+        // Sin revocar: el bloqueo es temporal y puede haberlo causado un extraño
+        if ($user->estaBloqueado()) {
             return response()->json([
                 'success' => false,
-                'message' => 'La cuenta esta bloqueada. Solicita desbloqueo al administrador.',
+                'message' => 'La cuenta está bloqueada temporalmente por muchos intentos fallidos.',
             ], 423);
+        }
+
+        if ($user->force_password_change && ! $request->routeIs('api.mobile.me', 'api.mobile.logout', 'api.mobile.logout-all', 'api.mobile.password.update')) {
+            return response()->json([
+                'success' => false,
+                'password_change_required' => true,
+                'message' => 'Debes cambiar tu clave temporal para continuar.',
+            ], 403);
         }
 
         MobileTokenManager::touch($token);

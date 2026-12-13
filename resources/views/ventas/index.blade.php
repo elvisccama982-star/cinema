@@ -1,9 +1,9 @@
 @extends('layouts.admin')
 @section('title', 'Ventas')
 
-<head>
+@push('css')
     <link rel="icon" href="{{ asset('icons/venta.png') }}" type="image/x-icon">
-</head>
+@endpush
 @section('content')
 <div class="container mt-4">
     <div class="card shadow-lg p-4">

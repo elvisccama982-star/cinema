@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Alquiler;
 use App\Models\CategoriaProducto;
 use App\Models\MovimientoStock;
 use App\Models\Producto;
 use App\Models\User;
 use App\Models\Venta;
+use App\Support\EnlaceExterno;
 use App\Support\AdminCodeGuard;
 use App\Support\AuditLogger;
 use App\Support\MovimientoStockLogger;
@@ -20,11 +20,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class ProductoController extends Controller
 {
-    private const LARGE_STOCK_ADJUSTMENT_THRESHOLD = 15;
+    protected const LARGE_STOCK_ADJUSTMENT_THRESHOLD = 15;
 
     public function index(Request $request)
     {
@@ -295,22 +295,7 @@ class ProductoController extends Controller
         $filters = $this->resolveKardexFilters($request);
         $query = $this->buildKardexQuery($filters);
 
-        // Resumen calculado en la BD (antes se cargaban todos los movimientos en memoria)
-        $agregados = (clone $query)->setEagerLoads([])->toBase()->selectRaw('
-            COUNT(*) as movimientos,
-            COALESCE(SUM(CASE WHEN cantidad > 0 THEN cantidad ELSE 0 END), 0) as entradas,
-            COALESCE(SUM(CASE WHEN cantidad < 0 THEN -cantidad ELSE 0 END), 0) as salidas,
-            COALESCE(SUM(CASE WHEN tipo IN (\'ajuste_manual\', \'ajuste_edicion\') THEN 1 ELSE 0 END), 0) as ajustes,
-            COUNT(DISTINCT producto_id) as productos
-        ')->first();
-
-        $resumen = [
-            'movimientos' => (int) $agregados->movimientos,
-            'entradas' => (int) $agregados->entradas,
-            'salidas' => (int) $agregados->salidas,
-            'ajustes' => (int) $agregados->ajustes,
-            'productos' => (int) $agregados->productos,
-        ];
+        $resumen = $this->resumenKardex($query);
 
         $movimientos = $query
             ->orderByDesc('created_at')
@@ -321,38 +306,8 @@ class ProductoController extends Controller
         $productos = Producto::orderBy('nombre')->get(['id', 'nombre', 'stock']);
         $responsables = User::orderBy('name')->get(['id', 'name']);
         $productoSeleccionado = $filters['productoId'] ? Producto::with('categoria')->find($filters['productoId']) : null;
-
-        // Ficha del producto: si el kardex cuadra con el stock real y cómo evolucionó
-        $fichaProducto = null;
-        if ($productoSeleccionado) {
-            $historial = MovimientoStock::where('producto_id', $productoSeleccionado->id)
-                ->orderBy('created_at')->orderBy('id')
-                ->get(['id', 'created_at', 'cantidad', 'stock_nuevo', 'tipo']);
-            $ultimo = $historial->last();
-            $stockKardex = $ultimo ? (int) $ultimo->stock_nuevo : null;
-
-            $fichaProducto = [
-                'stock_kardex' => $stockKardex,
-                'cuadra' => $stockKardex === null || $stockKardex === (int) $productoSeleccionado->stock,
-                'diferencia' => $stockKardex === null ? 0 : (int) $productoSeleccionado->stock - $stockKardex,
-                'ultimo' => $ultimo?->created_at,
-                'entradas' => (int) $historial->where('cantidad', '>', 0)->sum('cantidad'),
-                'salidas' => abs((int) $historial->where('cantidad', '<', 0)->sum('cantidad')),
-                'serie' => $historial->map(fn ($m) => ['fecha' => $m->created_at->format('d/m/Y'), 'stock' => (int) $m->stock_nuevo])->values(),
-                'valor' => max((int) $productoSeleccionado->stock, 0) * (float) $productoSeleccionado->precio,
-            ];
-        }
-
-        // Productos cuyo último movimiento no deja el stock que tienen hoy (cambios sin registrar).
-        $descuadrados = $productoSeleccionado ? collect() : Producto::query()
-            ->addSelect(['productos.id', 'productos.nombre', 'productos.stock'])
-            ->addSelect(['stock_kardex' => MovimientoStock::select('stock_nuevo')
-                ->whereColumn('producto_id', 'productos.id')
-                ->orderByDesc('created_at')->orderByDesc('id')->limit(1)])
-            ->get()
-            ->filter(fn ($p) => $p->stock_kardex !== null && (int) $p->stock_kardex !== (int) $p->stock)
-            ->sortByDesc(fn ($p) => abs((int) $p->stock - (int) $p->stock_kardex))
-            ->values();
+        $fichaProducto = $productoSeleccionado ? $this->fichaKardex($productoSeleccionado) : null;
+        $descuadrados = $productoSeleccionado ? collect() : $this->productosDescuadrados();
 
         return view('productos.kardex', compact(
             'descuadrados',
@@ -364,6 +319,61 @@ class ProductoController extends Controller
             'resumen',
             'filters'
         ));
+    }
+
+    /** Totales del kardex filtrado, calculados en la base de datos. */
+    protected function resumenKardex($query): array
+    {
+        $agregados = (clone $query)->setEagerLoads([])->toBase()->selectRaw('
+            COUNT(*) as movimientos,
+            COALESCE(SUM(CASE WHEN cantidad > 0 THEN cantidad ELSE 0 END), 0) as entradas,
+            COALESCE(SUM(CASE WHEN cantidad < 0 THEN -cantidad ELSE 0 END), 0) as salidas,
+            COALESCE(SUM(CASE WHEN tipo IN (\'ajuste_manual\', \'ajuste_edicion\') THEN 1 ELSE 0 END), 0) as ajustes,
+            COUNT(DISTINCT producto_id) as productos
+        ')->first();
+
+        return [
+            'movimientos' => (int) $agregados->movimientos,
+            'entradas' => (int) $agregados->entradas,
+            'salidas' => (int) $agregados->salidas,
+            'ajustes' => (int) $agregados->ajustes,
+            'productos' => (int) $agregados->productos,
+        ];
+    }
+
+    /** Ficha del producto: si el kardex cuadra con el stock real y cómo evolucionó. */
+    protected function fichaKardex(Producto $productoSeleccionado): array
+    {
+            $historial = MovimientoStock::where('producto_id', $productoSeleccionado->id)
+                ->orderBy('created_at')->orderBy('id')
+                ->get(['id', 'created_at', 'cantidad', 'stock_nuevo', 'tipo']);
+            $ultimo = $historial->last();
+            $stockKardex = $ultimo ? (int) $ultimo->stock_nuevo : null;
+
+            return [
+                'stock_kardex' => $stockKardex,
+                'cuadra' => $stockKardex === null || $stockKardex === (int) $productoSeleccionado->stock,
+                'diferencia' => $stockKardex === null ? 0 : (int) $productoSeleccionado->stock - $stockKardex,
+                'ultimo' => $ultimo?->created_at,
+                'entradas' => (int) $historial->where('cantidad', '>', 0)->sum('cantidad'),
+                'salidas' => abs((int) $historial->where('cantidad', '<', 0)->sum('cantidad')),
+                'serie' => $historial->map(fn ($m) => ['fecha' => $m->created_at->format('d/m/Y'), 'stock' => (int) $m->stock_nuevo])->values(),
+                'valor' => max((int) $productoSeleccionado->stock, 0) * (float) $productoSeleccionado->precio,
+            ];
+    }
+
+    /** Productos cuyo último movimiento no deja el stock que tienen hoy (cambios sin registrar). */
+    protected function productosDescuadrados()
+    {
+        return Producto::query()
+            ->addSelect(['productos.id', 'productos.nombre', 'productos.stock'])
+            ->addSelect(['stock_kardex' => MovimientoStock::select('stock_nuevo')
+                ->whereColumn('producto_id', 'productos.id')
+                ->orderByDesc('created_at')->orderByDesc('id')->limit(1)])
+            ->get()
+            ->filter(fn ($p) => $p->stock_kardex !== null && (int) $p->stock_kardex !== (int) $p->stock)
+            ->sortByDesc(fn ($p) => abs((int) $p->stock - (int) $p->stock_kardex))
+            ->values();
     }
 
     public function exportarKardexExcel(Request $request)
@@ -390,7 +400,12 @@ class ProductoController extends Controller
                 ];
             });
 
-        return (new FastExcel($movimientos))->download('kardex_inventario_' . now()->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Kardex de inventario', null, $movimientos, [
+            'Fecha' => 'fechahora',
+            'Cantidad' => 'entero',
+            'Stock anterior' => 'entero',
+            'Stock nuevo' => 'entero',
+        ])->descargar('kardex_inventario_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     public function exportarKardexPdf(Request $request)
@@ -418,6 +433,17 @@ class ProductoController extends Controller
     {
         $this->requireAnyPermission(['products.edit']);
 
+        [$ok, $mensaje] = $this->aplicarAjusteStock($request, $producto);
+
+        return back()->with($ok ? 'success' : 'error', $mensaje);
+    }
+
+    /**
+     * Entrada, salida o reconteo de stock con su movimiento en el kardex.
+     * Devuelve [se aplicó, mensaje para el usuario]; la usan la web y la app.
+     */
+    protected function aplicarAjusteStock(Request $request, Producto $producto): array
+    {
         $request->validate([
             'tipo_ajuste' => 'required|string|in:entrada,salida,reconteo',
             'cantidad' => 'nullable|integer|min:1|required_if:tipo_ajuste,entrada,salida',
@@ -445,7 +471,7 @@ class ProductoController extends Controller
             $detalleBase = 'Salida manual de stock.';
 
             if ($stockNuevo < 0) {
-                return back()->with('error', 'La salida supera el stock disponible del producto.');
+                return [false, 'La salida supera el stock disponible del producto.'];
             }
         } else {
             $stockNuevo = (int) $request->stock_final;
@@ -464,14 +490,14 @@ class ProductoController extends Controller
                 ->value('stock_nuevo');
 
             if ($request->tipo_ajuste !== 'reconteo' || $stockKardex === null || (int) $stockKardex === $stockAnterior) {
-                return back()->with('success', 'El stock ya coincide con el valor indicado.');
+                return [true, 'El stock ya coincide con el valor indicado.'];
             }
 
             $stockKardex = (int) $stockKardex;
             $diferencia = $stockAnterior - $stockKardex;
 
             if (abs($diferencia) >= self::LARGE_STOCK_ADJUSTMENT_THRESHOLD && ! AdminCodeGuard::validate($request->input('codigo_admin'))) {
-                return back()->with('error', 'Esta regularización supera el limite permitido sin autorizacion. ' . AdminCodeGuard::errorMessage());
+                return [false, 'Esta regularización supera el limite permitido sin autorizacion. ' . AdminCodeGuard::errorMessage()];
             }
 
             DB::transaction(function () use ($producto, $request, $stockKardex, $stockAnterior, $diferencia) {
@@ -498,11 +524,11 @@ class ProductoController extends Controller
                 );
             });
 
-            return back()->with('success', "Kardex regularizado: se registró la diferencia de {$diferencia} unidades. El stock sigue en {$stockAnterior}.");
+            return [true, "Kardex regularizado: se registró la diferencia de {$diferencia} unidades. El stock sigue en {$stockAnterior}."];
         }
 
         if (abs($cantidadMovimiento) >= self::LARGE_STOCK_ADJUSTMENT_THRESHOLD && ! AdminCodeGuard::validate($request->input('codigo_admin'))) {
-            return back()->with('error', 'Este ajuste supera el limite permitido sin autorizacion. ' . AdminCodeGuard::errorMessage());
+            return [false, 'Este ajuste supera el limite permitido sin autorizacion. ' . AdminCodeGuard::errorMessage()];
         }
 
         DB::transaction(function () use ($producto, $request, $stockAnterior, $stockNuevo, $cantidadMovimiento, $tipoMovimiento, $detalleBase) {
@@ -534,7 +560,7 @@ class ProductoController extends Controller
             );
         });
 
-        return back()->with('success', 'Stock actualizado correctamente.');
+        return [true, 'Stock actualizado correctamente.'];
     }
 
     public function destroy(Request $request, $id)
@@ -591,14 +617,18 @@ class ProductoController extends Controller
             return [
                 'ID' => $producto->id,
                 'Nombre' => $producto->nombre,
-                'Descripcion' => $producto->descripcion,
+                'Descripción' => $producto->descripcion,
                 'Precio' => $producto->precio,
                 'Stock' => $producto->stock,
-                'Categoria' => optional($producto->categoria)->nombre,
+                'Categoría' => optional($producto->categoria)->nombre,
             ];
         });
 
-        return (new FastExcel($productos))->download('productos.xlsx');
+        return ExcelConDiseno::desdeFilas('Catálogo de productos', null, $productos, [
+            'ID' => 'entero',
+            'Precio' => ['tipo' => 'soles', 'total' => false],
+            'Stock' => ['tipo' => 'entero', 'total' => true],
+        ])->descargar('productos_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     public function verPDF()
@@ -615,52 +645,6 @@ class ProductoController extends Controller
         $pdf = Pdf::loadView('productos.pdf', compact('productos', 'branding'));
 
         return $pdf->stream('productos.pdf');
-    }
-
-    public function vender($productoId, $alquilerId)
-    {
-        try {
-            $producto = Producto::findOrFail($productoId);
-            $alquiler = Alquiler::findOrFail($alquilerId);
-
-            if ($producto->stock <= 0) {
-                return redirect()
-                    ->route('productos.index')
-                    ->with('error', 'No hay stock disponible para vender.');
-            }
-
-            Venta::create([
-                'producto_id' => $producto->id,
-                'alquiler_id' => $alquiler->id,
-                'precio_total' => $alquiler->precio,
-            ]);
-
-            $stockAnterior = (int) $producto->stock;
-            $producto->decrement('stock', 1);
-            $producto->refresh();
-
-            MovimientoStockLogger::registrar($producto, [
-                'tipo' => 'salida_venta',
-                'origen' => 'venta',
-                'cantidad' => -1,
-                'stock_anterior' => $stockAnterior,
-                'stock_nuevo' => (int) $producto->stock,
-                'motivo' => 'Salida por venta rapida del producto.',
-                'detalle' => 'Movimiento generado desde el flujo rapido de venta.',
-            ]);
-
-            return redirect()
-                ->route('productos.index')
-                ->with('success', 'Venta realizada con exito.');
-        } catch (ModelNotFoundException $e) {
-            return redirect()
-                ->route('productos.index')
-                ->with('error', 'Producto o alquiler no encontrado.');
-        } catch (\Exception $e) {
-            return redirect()
-                ->route('productos.index')
-                ->with('error', 'Error al realizar la venta.');
-        }
     }
 
     public function listarProductos()
@@ -887,7 +871,7 @@ class ProductoController extends Controller
         ];
     }
 
-    private function resolveKardexFilters(Request $request): array
+    protected function resolveKardexFilters(Request $request): array
     {
         $request->validate([
             'fecha_desde' => 'nullable|date',
@@ -912,7 +896,7 @@ class ProductoController extends Controller
         ];
     }
 
-    private function buildKardexQuery(array $filters)
+    protected function buildKardexQuery(array $filters)
     {
         $query = MovimientoStock::with(['responsable', 'producto']);
 
@@ -1023,11 +1007,20 @@ class ProductoController extends Controller
 
     private function downloadProductImageFromUrl(string $sourceUrl): ?string
     {
-        $response = Http::timeout((int) config('services.open_food_facts.timeout', 12))
-            ->withHeaders([
-                'User-Agent' => $this->openFoodFactsUserAgent(),
-            ])
-            ->get($sourceUrl);
+        if (! EnlaceExterno::permitido($sourceUrl)) {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout((int) config('services.open_food_facts.timeout', 12))
+                ->withOptions(EnlaceExterno::opciones())
+                ->withHeaders([
+                    'User-Agent' => $this->openFoodFactsUserAgent(),
+                ])
+                ->get($sourceUrl);
+        } catch (\Throwable) {
+            return null;
+        }
 
         if (! $response->successful()) {
             return null;

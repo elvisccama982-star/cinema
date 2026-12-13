@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class VentaController extends Controller
 {
@@ -39,7 +39,7 @@ class VentaController extends Controller
             $query->where('alquiler_id', $request->integer('alquiler_id'));
         }
 
-        $ventas = $query->paginate($request->integer('per_page', 10));
+        $ventas = $query->paginate($this->porPagina($request, 10));
 
         return response()->json([
             'success' => true,
@@ -122,7 +122,12 @@ class VentaController extends Controller
                 'Cobró' => $venta->cobradoPor?->name ?? '',
             ]);
 
-        return (new FastExcel($filas))->download('ventas_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Reporte de ventas', null, $filas, [
+            'ID' => 'entero',
+            'Fecha' => 'fechahora',
+            'Total' => 'soles',
+            'Productos' => ['ancho' => 50],
+        ])->descargar('ventas_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     private function filtrosListado(Request $request): array
@@ -217,6 +222,7 @@ class VentaController extends Controller
                 'monto_pagado' => 'required_without:alquiler_id|nullable|numeric|min:0',
                 'promotion_code' => 'nullable|string|max:30',
                 'metodo_pago' => 'required_without:alquiler_id|nullable|string|in:efectivo,yape,plin',
+                'yape_id' => 'nullable|integer',
             ], [
                 'monto_pagado.required_without' => 'Indica el monto recibido de la venta directa.',
                 'metodo_pago.required_without' => 'Indica el método de pago de la venta directa.',
@@ -292,6 +298,15 @@ class VentaController extends Controller
                     }
                 }
 
+                // Venta directa pagada con un Yape que llegó al celular de caja: se reserva para que no se use dos veces
+                $yape = null;
+                if (! $alquiler && $request->input('metodo_pago') === 'yape' && $request->filled('yape_id')) {
+                    $yape = \App\Models\YapeRecibido::reservar((int) $request->input('yape_id'), (float) $totalFinal);
+                    if (is_string($yape)) {
+                        throw new \App\Exceptions\YapeNoDisponible($yape);
+                    }
+                }
+
                 $venta = Venta::create([
                     'alquiler_id' => $alquiler?->id,
                     'promotion_code_id' => $promotionPreview['promotion']->id ?? null,
@@ -355,6 +370,8 @@ class VentaController extends Controller
                     ]);
                 }
 
+                $yape?->enlazar(null, $venta->id);
+
                 AuditLogger::log(
                     'sales.created',
                     $venta,
@@ -363,6 +380,7 @@ class VentaController extends Controller
                         'total' => (float) $venta->total,
                         'estado' => $venta->estado,
                         'responsable_id' => auth()->id(),
+                        'yape_id' => $yape?->id,
                     ],
                     'Registró una venta de productos.'
                 );
@@ -387,6 +405,8 @@ class VentaController extends Controller
                 'success' => false,
                 'error' => collect($e->errors())->flatten()->first() ?: 'Revisa los datos de la venta.',
             ], 422);
+        } catch (\App\Exceptions\YapeNoDisponible $e) {
+            return response()->json(['success' => false, 'error' => $e->getMessage(), 'yape_no_disponible' => true], 409);
         } catch (\Exception $e) {
             Log::error('Error en store(): ' . $e->getMessage(), [
                 'linea' => $e->getLine(),
@@ -435,12 +455,29 @@ class VentaController extends Controller
                 ], 400);
             }
 
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            // Cobro esperado en caja: el Yape que llegó al celular queda unido a esta venta
+            $yape = null;
+            if ($request->metodo_pago === 'yape' && $request->filled('yape_id')) {
+                $yape = \App\Models\YapeRecibido::reservar((int) $request->input('yape_id'), $total);
+                if (is_string($yape)) {
+                    \Illuminate\Support\Facades\DB::rollBack();
+
+                    return response()->json(['success' => false, 'error' => $yape, 'yape_no_disponible' => true], 409);
+                }
+            }
+
             $venta->monto_pagado = $request->monto_pagado;
             $venta->vuelto = $request->monto_pagado - $total;
             $venta->metodo_pago = $request->metodo_pago;
             $venta->charged_by = auth()->id();
             $venta->estado = 'pagado';
             $venta->save();
+
+            $yape?->enlazar(null, $venta->id);
+
+            \Illuminate\Support\Facades\DB::commit();
 
             AuditLogger::log(
                 'sales.charged',
@@ -449,6 +486,7 @@ class VentaController extends Controller
                     'venta_id' => $venta->id,
                     'total' => (float) $venta->total,
                     'metodo_pago' => $venta->metodo_pago,
+                    'yape_id' => $yape?->id,
                     'responsable_id' => auth()->id(),
                 ],
                 'Cobró una venta pendiente.'
@@ -464,6 +502,9 @@ class VentaController extends Controller
                 'error' => collect($e->errors())->flatten()->first() ?: 'Revisa los datos del cobro.',
             ], 422);
         } catch (\Exception $e) {
+            if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+                \Illuminate\Support\Facades\DB::rollBack();
+            }
             Log::error('Error al cobrar la venta: ' . $e->getMessage());
 
             return response()->json([

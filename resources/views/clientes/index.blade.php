@@ -50,14 +50,16 @@
     @endif
 
     {{-- Resumen: cada tarjeta filtra el listado --}}
-    <nav class="cl-stats" aria-label="Filtrar clientes">
+    <nav class="cc-grid cc-grid--auto" aria-label="Filtrar clientes">
         @foreach ($filtros as $clave => [$texto, $valor, $icono, $color])
-            <a href="{{ route('clientes.index', array_filter(['filtro' => $clave === 'todos' ? null : $clave, 'search' => $search ?: null])) }}"
-               class="cl-stat {{ $filtro === $clave ? 'is-active' : '' }}" @if($filtro === $clave) aria-current="true" @endif>
-                <span class="cl-sq cl-sq--{{ $color }}"><i class="fas {{ $icono }}"></i></span>
-                <span class="cl-stat__value">{{ number_format($valor) }}</span>
-                <span class="cl-stat__label">{{ $texto }}</span>
-            </a>
+            <x-kpi-color
+                :color="$color === 'gray' ? 'slate' : $color"
+                :icono="'fas ' . $icono"
+                :etiqueta="$texto"
+                :valor="number_format($valor)"
+                :href="route('clientes.index', array_filter(['filtro' => $clave === 'todos' ? null : $clave, 'search' => $search ?: null]))"
+                :enlace="$filtro === $clave ? 'Viendo' : 'Ver'"
+                :class="$filtro === $clave ? 'is-active' : ''" />
         @endforeach
     </nav>
 

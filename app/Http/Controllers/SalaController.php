@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Sala;
 use App\Support\AdminCodeGuard;
 use App\Support\AuditLogger;
+use App\Support\EstadoRecursos;
 use App\Support\PdfBranding;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -110,7 +111,15 @@ class SalaController extends Controller
     {
         $this->requireAnyPermission(['rooms.edit']);
 
-        return view('salas.edit', compact('sala'));
+        $sala->load(['alquilerActivo.pelicula', 'alquilerActivo.clienteRegistro']);
+        $servicios = $sala->alquileres();
+        $resumen = [
+            'servicios' => (clone $servicios)->count(),
+            'ingresos' => (float) (clone $servicios)->where('estado', 'pagado')->sum('precio'),
+            'ultimo' => (clone $servicios)->latest('created_at')->value('created_at'),
+        ];
+
+        return view('salas.edit', compact('sala', 'resumen'));
     }
 
     public function update(Request $request, Sala $sala)
@@ -128,11 +137,20 @@ class SalaController extends Controller
         $data['tipo'] = strtoupper(trim((string) $request->input('tipo'))) === 'VIP' ? 'VIP' : 'Normal';
         $data['estado'] = $this->normalizeSalaState($request->input('estado'));
 
+        // "Ocupada" no se elige a mano: la marca el sistema según los servicios en curso.
+        if ($data['estado'] !== 'mantenimiento') {
+            $data['estado'] = 'disponible';
+        }
+
         $sala->update($data);
+
+        if ($data['estado'] !== 'mantenimiento') {
+            EstadoRecursos::sala($sala->id);
+        }
 
         return redirect()
             ->route('salas.index')
-            ->with('success', 'Sala actualizada con exito.');
+            ->with('success', 'Sala actualizada con éxito.');
     }
 
     public function destroy(Sala $sala)
@@ -245,7 +263,7 @@ class SalaController extends Controller
 
     public function apiSalas(Request $request)
     {
-        $perPage = $request->get('per_page', 8);
+        $perPage = $this->porPagina($request, 8);
         $page = $request->get('page', 1);
         $search = $request->get('search');
 
@@ -267,7 +285,7 @@ class SalaController extends Controller
      * La FK alquileres.sala_id borra en cascada: eliminar una sala con historial
      * borraría sus servicios y cobros. En ese caso se impide y se sugiere mantenimiento.
      */
-    private function motivoNoEliminable(Sala $sala): ?string
+    public function motivoNoEliminable(Sala $sala): ?string
     {
         $servicios = $sala->alquileres()->count();
 

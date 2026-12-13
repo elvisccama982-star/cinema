@@ -72,27 +72,11 @@
     </section>
 
     {{-- Métricas --}}
-    <section class="cs-stats">
-        <div class="cs-stat">
-            <span class="cs-sq cs-sq--blue"><i class="fas fa-film"></i></span>
-            <strong>{{ $metrics['total_servicios'] }}</strong>
-            <small>{{ $metrics['total_servicios'] === 1 ? 'Visita' : 'Visitas' }}</small>
-        </div>
-        <div class="cs-stat">
-            <span class="cs-sq cs-sq--orange"><i class="fas fa-shopping-bag"></i></span>
-            <strong>{{ $metrics['productos_comprados'] }}</strong>
-            <small>Productos comprados</small>
-        </div>
-        <div class="cs-stat">
-            <span class="cs-sq cs-sq--green"><i class="fas fa-wallet"></i></span>
-            <strong>S/ {{ number_format($metrics['gasto_total'], 2) }}</strong>
-            <small>Gasto total</small>
-        </div>
-        <div class="cs-stat">
-            <span class="cs-sq cs-sq--purple"><i class="fas fa-receipt"></i></span>
-            <strong>S/ {{ number_format($metrics['ticket_promedio'], 2) }}</strong>
-            <small>Promedio por visita</small>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-film" :etiqueta="$metrics['total_servicios'] === 1 ? 'Visita' : 'Visitas'" :valor="$metrics['total_servicios']" detalle="Servicios usados" />
+        <x-kpi-color color="orange" icono="fas fa-shopping-bag" etiqueta="Productos comprados" :valor="$metrics['productos_comprados']" detalle="En todas sus visitas" />
+        <x-kpi-color color="green" icono="fas fa-wallet" etiqueta="Gasto total" :valor="'S/ ' . number_format($metrics['gasto_total'], 2)" detalle="Servicios y productos" />
+        <x-kpi-color color="purple" icono="fas fa-receipt" etiqueta="Promedio por visita" :valor="'S/ ' . number_format($metrics['ticket_promedio'], 2)" detalle="Ticket promedio" />
     </section>
 
     <div class="cs-layout">

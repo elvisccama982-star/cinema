@@ -141,7 +141,7 @@ class CorreosTest extends TestCase
     {
         AuditLog::create(['action' => 'cash.daily_report_emailed', 'actor_id' => $this->admin->id, 'metadata' => ['destinatario' => 'jefe@cine.test']]);
 
-        $this->actingAs($this->admin)->get('/caja/reporte-diario')->assertSee('<option value="jefe@cine.test">', false);
+        $this->actingAs($this->admin)->get('/caja/reporte-diario')->assertSee('data-ev-correo="jefe@cine.test"', false);
         $this->actingAs(User::factory()->create())->get('/caja/reporte-diario/vista-correo')->assertForbidden();
     }
 
@@ -205,5 +205,19 @@ class CorreosTest extends TestCase
         $credenciales->assertSeeInText('Temp-1234');
         $this->cuadre([$this->fila()])->assertSeeInText('Caja cuadrada');
         $alertas->assertFrom('cine@test.com', \App\Models\CompanySetting::current()->display_name);
+    }
+
+    public function test_password_reset_email_uses_the_company_design(): void
+    {
+        $user = \App\Models\User::factory()->create(["name" => "Ana Quispe"]);
+        $correo = (new \Illuminate\Auth\Notifications\ResetPassword("token-x"))->toMail($user);
+        $html = (string) $correo->render();
+
+        $this->assertStringStartsWith("Restablece tu clave de ", $correo->subject);
+        $this->assertStringContainsString("Hola, <strong>Ana Quispe</strong>", $html);
+        $this->assertStringContainsString("/reset-password/token-x", $html);
+        $this->assertStringContainsString("correo automático del sistema", $html);
+        $this->assertStringNotContainsString("Laravel", $html);
+        $this->assertStringContainsString("/reset-password/token-x", $correo->actionUrl);
     }
 }

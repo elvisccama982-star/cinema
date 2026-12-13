@@ -44,27 +44,11 @@
         <div class="cat-toast cat-toast--err" role="alert"><i class="fas fa-exclamation-circle"></i> {{ $errors->first('categoria') }}</div>
     @endif
 
-    <section class="cat-stats cat-stats--4">
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--blue"><i class="fas fa-tags"></i></span>
-            <span class="cat-stat__value">{{ $categorias->count() }}</span>
-            <span class="cat-stat__label">Categorías</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--purple"><i class="fas fa-box-open"></i></span>
-            <span class="cat-stat__value">{{ number_format($totalProductos) }}</span>
-            <span class="cat-stat__label">Productos clasificados</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--{{ $sinCategoria > 0 ? 'orange' : 'gray' }}"><i class="fas fa-question"></i></span>
-            <span class="cat-stat__value">{{ number_format($sinCategoria) }}</span>
-            <span class="cat-stat__label">Productos sin categoría</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--gray"><i class="fas fa-inbox"></i></span>
-            <span class="cat-stat__value">{{ $vacias }}</span>
-            <span class="cat-stat__label">Categorías vacías</span>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-tags" etiqueta="Categorías" :valor="$categorias->count()" detalle="Para ordenar productos" />
+        <x-kpi-color color="purple" icono="fas fa-box-open" etiqueta="Productos clasificados" :valor="number_format($totalProductos)" detalle="Con categoría asignada" />
+        <x-kpi-color :color="$sinCategoria > 0 ? 'orange' : 'slate'" icono="fas fa-question" etiqueta="Sin categoría" :valor="number_format($sinCategoria)" detalle="Productos por clasificar" />
+        <x-kpi-color color="slate" icono="fas fa-inbox" etiqueta="Categorías vacías" :valor="$vacias" detalle="Sin productos" />
     </section>
 
     @if ($categorias->isNotEmpty())

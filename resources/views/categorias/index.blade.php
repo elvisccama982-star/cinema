@@ -47,22 +47,10 @@
         <div class="cat-toast cat-toast--err"><i class="fas fa-exclamation-circle"></i> {{ $errors->first('categoria') }}</div>
     @endif
 
-    <section class="cat-stats">
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--blue"><i class="fas fa-tags"></i></span>
-            <span class="cat-stat__value">{{ $categorias->count() }}</span>
-            <span class="cat-stat__label">Categorías</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--purple"><i class="fas fa-film"></i></span>
-            <span class="cat-stat__value">{{ number_format($totalPeliculas) }}</span>
-            <span class="cat-stat__label">Películas clasificadas</span>
-        </div>
-        <div class="cat-stat">
-            <span class="cat-sq cat-sq--orange"><i class="fas fa-inbox"></i></span>
-            <span class="cat-stat__value">{{ $vacias }}</span>
-            <span class="cat-stat__label">Sin películas</span>
-        </div>
+    <section class="cc-grid cc-grid--3">
+        <x-kpi-color color="blue" icono="fas fa-tags" etiqueta="Categorías" :valor="$categorias->count()" detalle="Géneros del catálogo" />
+        <x-kpi-color color="purple" icono="fas fa-film" etiqueta="Películas clasificadas" :valor="number_format($totalPeliculas)" detalle="Con categoría asignada" />
+        <x-kpi-color :color="$vacias > 0 ? 'orange' : 'slate'" icono="fas fa-inbox" etiqueta="Sin películas" :valor="$vacias" detalle="Categorías vacías" />
     </section>
 
     @if ($categorias->isNotEmpty())

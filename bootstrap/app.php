@@ -31,6 +31,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->append(AddSecurityHeaders::class);
+
+        // Solo responde al dominio de APP_URL: otro Host podría colarse en los enlaces que se generan
+        $middleware->trustHosts(
+            at: fn () => ['^' . preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)) . '$'],
+            subdomains: false
+        );
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (NotFoundHttpException $e, $request) {

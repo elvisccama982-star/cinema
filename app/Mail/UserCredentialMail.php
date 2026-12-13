@@ -25,7 +25,7 @@ class UserCredentialMail extends Mailable
     {
         return new Envelope(
             from: MailDelivery::remitente(),
-            subject: 'Tus credenciales de acceso al sistema',
+            subject: 'Tus datos de acceso a ' . \App\Models\CompanySetting::current()->display_name,
         );
     }
 

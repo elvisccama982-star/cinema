@@ -2248,35 +2248,15 @@
         </div>
 
         {{-- Resumen del día --}}
-        <div class="alq-kpis">
-            <div class="alq-kpi">
-                <span class="alq-kpi-icon kpi-primary"><i class="fas fa-film"></i></span>
-                <div>
-                    <div class="alq-kpi-label">Servicios hoy</div>
-                    <div class="alq-kpi-value">{{ $resumenHoy['servicios'] }}</div>
-                </div>
-            </div>
-            <div class="alq-kpi">
-                <span class="alq-kpi-icon kpi-warning"><i class="fas fa-play-circle"></i></span>
-                <div>
-                    <div class="alq-kpi-label">En curso</div>
-                    <div class="alq-kpi-value">{{ $resumenHoy['en_curso'] }}</div>
-                </div>
-            </div>
-            <div class="alq-kpi">
-                <span class="alq-kpi-icon kpi-success"><i class="fas fa-check-circle"></i></span>
-                <div>
-                    <div class="alq-kpi-label">Cobrados hoy</div>
-                    <div class="alq-kpi-value">{{ $resumenHoy['pagados'] }}</div>
-                </div>
-            </div>
-            <div class="alq-kpi">
-                <span class="alq-kpi-icon kpi-info"><i class="fas fa-coins"></i></span>
-                <div>
-                    <div class="alq-kpi-label">Ingresos hoy</div>
-                    <div class="alq-kpi-value">S/ {{ number_format($resumenHoy['ingresos'], 2) }}</div>
-                </div>
-            </div>
+        <div class="cc-grid cc-grid--en-tarjeta">
+            <x-kpi-color color="blue" icono="fas fa-film" etiqueta="Servicios hoy" :valor="$resumenHoy['servicios']"
+                detalle="Registrados en el día" :href="route('alquileres.index')" />
+            <x-kpi-color color="orange" icono="fas fa-play-circle" etiqueta="En curso" :valor="$resumenHoy['en_curso']"
+                detalle="En sala o por cobrar" :href="route('alquileres.index', ['estado' => 'pendiente'])" />
+            <x-kpi-color color="green" icono="fas fa-check-circle" etiqueta="Cobrados hoy" :valor="$resumenHoy['pagados']"
+                detalle="Servicios ya pagados" :href="route('alquileres.index', ['estado' => 'pagado'])" />
+            <x-kpi-color color="teal" icono="fas fa-coins" etiqueta="Ingresos hoy" :valor="'S/ ' . number_format($resumenHoy['ingresos'], 2)"
+                detalle="Cobrado por servicios" :href="route('caja.reporte-diario')" enlace="Reporte" />
         </div>
 
         {{-- Filtros --}}
@@ -2742,6 +2722,7 @@
 @stop
 
 @push('js')
+<script src="{{ asset('js/espera-yape.js') }}?v={{ filemtime(public_path('js/espera-yape.js')) }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
@@ -2807,17 +2788,12 @@
             abrirModalCobro(data);
         });
 
-        // Al venir de Salas en vivo el cobro se abre solo, y al terminar o cancelar se vuelve allá
+        // Con ?cobrar=ID en la dirección, el cobro de ese servicio se abre solo
         const parametrosCobro = new URLSearchParams(window.location.search);
         const idCobroDirecto = parseInt(parametrosCobro.get('cobrar'), 10);
         if (idCobroDirecto) {
             $(`.btn-cobrar[data-id="${idCobroDirecto}"]`).not('.btn-action-disabled').first().trigger('click');
         }
-        $('#modalCobro').on('hidden.bs.modal', function () {
-            if (RETORNO_COBRO && !cobroRealizado) {
-                window.location.href = RETORNO_COBRO;
-            }
-        });
 
         $(document).on('click', '.btn-finalizar-cumple-action', function(e) {
             e.preventDefault();
@@ -3039,9 +3015,9 @@
             digitalPanel.classList.add('is-yape');
             document.getElementById('digitalMethodChip').textContent = 'Yape';
             document.getElementById('digitalMethodTitle').textContent = 'Cobro con Yape';
-            document.getElementById('digitalMethodHint').textContent = 'Revisa el abono en Yape antes de completar el cobro.';
+            document.getElementById('digitalMethodHint').textContent = 'Al pulsar, el sistema espera el Yape de este monto y cobra solo cuando llegue.';
             document.getElementById('digitalMethodIcon').innerHTML = '<i class="fas fa-mobile-alt"></i>';
-            normalText.innerHTML = '<i class="fas fa-check-circle mr-2"></i> CONFIRMAR YAPE';
+            normalText.innerHTML = '<i class="fas fa-mobile-alt mr-2"></i> ESPERAR YAPE';
             actionButton.classList.add('mode-yape');
         } else if (metodo === "plin") {
             digitalPanel.classList.remove('is-yape');
@@ -3059,17 +3035,10 @@
         }
     }
 
-    const RETORNO_COBRO = new URLSearchParams(window.location.search).get('volver') === 'salas'
-        ? @json(route('salas.en-vivo'))
-        : null;
     let cobroRealizado = false;
 
     function terminarCobro() {
-        if (RETORNO_COBRO) {
-            window.location.href = RETORNO_COBRO;
-        } else {
-            location.reload();
-        }
+        location.reload();
     }
 
     function procesarCobro() {
@@ -3086,6 +3055,28 @@
             return;
         }
 
+        // Yape: se espera a que el pago llegue al celular de caja y se cobra solo
+        if (metodo === "yape" && window.EsperaYape) {
+            const enviarYape = (yapeId) => new Promise((resolve, reject) => {
+                const datos = { metodo_pago: 'yape', _token: CSRF_TOKEN };
+                if (yapeId) datos.yape_id = yapeId;
+                $.ajax({ url: `/alquileres/cobrar/${id}`, type: 'POST', data: datos })
+                    .done(resolve)
+                    .fail(function (xhr) {
+                        const error = new Error(xhr.responseJSON?.mensaje || xhr.responseJSON?.message || 'Error al procesar');
+                        error.yapeNoDisponible = !!xhr.responseJSON?.yape_no_disponible;
+                        reject(error);
+                    });
+            });
+            EsperaYape.iniciar({
+                monto: precio,
+                url: '{{ route('yapes.esperar') }}',
+                alCobrar: (yape) => enviarYape(yape.id).then(cobroExitoso),
+                alCobrarSinYape: () => enviarYape(null).then(cobroExitoso),
+            });
+            return;
+        }
+
         $btn.prop('disabled', true);
         $btn.find('.normal-text').addClass('d-none');
         $btn.find('.loading-text').removeClass('d-none');
@@ -3097,29 +3088,32 @@
             url: `/alquileres/cobrar/${id}`,
             type: 'POST',
             data: data,
-            success: function(response) {
-                cobroRealizado = true;
-                $('#modalCobro').modal('hide');
-                Swal.fire({
-                    icon: 'success',
-                    title: '¡Venta Exitosa!',
-                    text: '¿Deseas imprimir el ticket ahora?',
-                    showCancelButton: true,
-                    confirmButtonText: '<i class="fas fa-print"></i> Sí, Imprimir',
-                    cancelButtonText: 'No, cerrar',
-                    confirmButtonColor: '#28a745'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        mostrarPDFTicket(id);
-                        $('#modalPDFTicket').on('hidden.bs.modal', terminarCobro);
-                    } else {
-                        terminarCobro();
-                    }
-                });
-            },
+            success: cobroExitoso,
             error: function(xhr) {
                 resetBotonCobro();
                 Swal.fire('Error', xhr.responseJSON?.mensaje || xhr.responseJSON?.message || 'Error al procesar', 'error');
+            }
+        });
+    }
+
+    function cobroExitoso() {
+        const id = document.getElementById('alquiler_id').value;
+        cobroRealizado = true;
+        $('#modalCobro').modal('hide');
+        Swal.fire({
+            icon: 'success',
+            title: '¡Venta Exitosa!',
+            text: '¿Deseas imprimir el ticket ahora?',
+            showCancelButton: true,
+            confirmButtonText: '<i class="fas fa-print"></i> Sí, Imprimir',
+            cancelButtonText: 'No, cerrar',
+            confirmButtonColor: '#28a745'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                mostrarPDFTicket(id);
+                $('#modalPDFTicket').on('hidden.bs.modal', terminarCobro);
+            } else {
+                terminarCobro();
             }
         });
     }

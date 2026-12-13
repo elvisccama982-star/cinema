@@ -19,6 +19,8 @@ class AlquilerApiController extends Controller
     public function index(Request $request)
     {
         $query = Alquiler::with(['pelicula:id,titulo', 'sala:id,nombre,tipo'])
+            // Productos cargados que se cobran junto con el servicio
+            ->withSum(['ventas as productos_pendientes' => fn ($ventas) => $ventas->where('estado', 'pendiente')], 'total')
             ->orderByDesc('id');
 
         if ($request->filled('cliente')) {
@@ -37,7 +39,7 @@ class AlquilerApiController extends Controller
             $query->where('sala_id', $request->integer('sala_id'));
         }
 
-        $alquileres = $query->paginate($request->integer('per_page', 20));
+        $alquileres = $query->paginate($this->porPagina($request));
         $alquileres->getCollection()->transform(fn (Alquiler $alquiler) => $this->mapRental($alquiler));
 
         return response()->json([
@@ -54,63 +56,59 @@ class AlquilerApiController extends Controller
         ]);
     }
 
+    /**
+     * Registra el servicio con la misma función que la web: caja abierta, cupones,
+     * visita gratis por fidelidad, cortesía de cumpleaños, funciones que pasan la medianoche y auditoría.
+     */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'pelicula_id' => 'required|exists:peliculas,id',
-            'sala_id' => 'required|exists:salas,id',
-            'cliente' => 'required|string|max:255',
-            'cliente_dni' => 'nullable|digits:8',
-            'cliente_id' => 'nullable|exists:clientes,id',
-            'hora_entrada' => 'required|date_format:H:i',
-            'hora_salida' => 'required|date_format:H:i|after:hora_entrada',
-            'precio' => 'required|numeric|min:0',
-            'is_cumple' => 'sometimes|boolean',
-        ]);
+        $request->headers->set('Accept', 'application/json');
+        $respuesta = app(WebAlquilerController::class)->store($request);
 
-        $pelicula = Pelicula::findOrFail($validated['pelicula_id']);
-        $sala = Sala::findOrFail($validated['sala_id']);
-
-        if ($pelicula->estado !== 'disponible') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Esta pelicula no esta disponible para alquiler.',
-            ], 422);
+        if ($respuesta->getStatusCode() !== 201) {
+            return $respuesta;
         }
 
-        if ($this->roomHasConflict($validated['sala_id'], $validated['hora_entrada'], $validated['hora_salida'])) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Esta sala ya esta ocupada en ese horario.',
-            ], 422);
-        }
-
-        $payload = $this->buildRentalPayload($validated, (bool) ($validated['is_cumple'] ?? false));
-
-        $alquiler = DB::transaction(function () use ($payload) {
-            $alquiler = Alquiler::create(array_merge($payload, ['user_id' => auth()->id()]));
-
-            if (! empty($payload['is_cumple'])) {
-                Cobro::create([
-                    'alquiler_id' => $alquiler->id,
-                    'monto' => 0,
-                    'vuelto' => 0,
-                    'user_id' => auth()->id(),
-                    'fecha_cobro' => Carbon::now('America/Lima')->toDateTimeString(),
-                ]);
-            }
-
-            $this->refreshMovieStatus($alquiler->pelicula_id);
-            $this->refreshRoomStatus($alquiler->sala_id);
-
-            return $alquiler;
-        });
+        $alquiler = Alquiler::with(['pelicula:id,titulo', 'sala:id,nombre,tipo'])->findOrFail($respuesta->getData(true)['data']['id']);
 
         return response()->json([
             'success' => true,
-            'message' => 'Alquiler creado correctamente.',
-            'data' => $this->mapRental($alquiler->fresh(['pelicula:id,titulo', 'sala:id,nombre,tipo'])),
+            'message' => 'Servicio registrado correctamente.',
+            'data' => $this->mapRental($alquiler),
         ], 201);
+    }
+
+    /** Lo que necesita la pantalla de nuevo servicio antes de empezar. */
+    public function preparar()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'caja_abierta' => (bool) \App\Support\CajaGuard::cajaAbierta(),
+                'puede_abrir_caja' => (bool) auth()->user()?->can('cash.open'),
+                'salas' => Sala::orderBy('nombre')->get()->map(fn (Sala $s) => [
+                    'id' => $s->id,
+                    'nombre' => $s->nombre,
+                    'tipo' => $s->tipo,
+                    'capacidad' => (int) $s->capacidad,
+                    'estado' => strtolower((string) $s->estado),
+                ])->values(),
+            ],
+        ]);
+    }
+
+    /** Busca al cliente por DNI (base local y RENIEC) y agrega su fidelidad y si cumple años hoy. */
+    public function cliente(Request $request)
+    {
+        $request->headers->set('Accept', 'application/json');
+        $respuesta = app(\App\Http\Controllers\DniController::class)->search($request);
+        $datos = $respuesta->getData(true);
+        $cliente = ! empty($datos['data']['cliente_id']) ? \App\Models\Cliente::find($datos['data']['cliente_id']) : null;
+
+        $datos['data']['fidelidad'] = $cliente ? \App\Support\ClientLoyaltyService::status($cliente) : null;
+        $datos['data']['telefono'] = $cliente?->telefono;
+
+        return response()->json($datos, $respuesta->getStatusCode());
     }
 
     public function update(Request $request, Alquiler $alquiler)
@@ -199,6 +197,9 @@ class AlquilerApiController extends Controller
 
     private function mapRental(Alquiler $alquiler): array
     {
+        $productos = round((float) ($alquiler->productos_pendientes ?? $alquiler->ventas()->where('estado', 'pendiente')->sum('total')), 2);
+        [$inicio, $fin] = $alquiler->horario();
+
         return [
             'id' => $alquiler->id,
             'pelicula_id' => $alquiler->pelicula_id,
@@ -209,7 +210,14 @@ class AlquilerApiController extends Controller
             'cliente' => $alquiler->cliente,
             'hora_entrada' => $alquiler->hora_entrada,
             'hora_salida' => $alquiler->hora_salida,
+            'sala_tipo' => $alquiler->sala?->tipo,
             'precio' => (float) $alquiler->precio,
+            'productos_pendientes' => $productos,
+            // Lo mismo que se cobra en caja: un servicio ya pagado solo debe sus productos
+            'total_cobrar' => round(($alquiler->estado === 'pagado' ? 0 : (float) $alquiler->precio) + $productos, 2),
+            'inicio' => $inicio->toIso8601String(),
+            'fin' => $fin->toIso8601String(),
+            'admite_consumo' => $alquiler->admiteConsumo(),
             'metodo_pago' => $alquiler->metodo_pago,
             'estado' => $alquiler->estado,
             'is_cumple' => (bool) $alquiler->is_cumple,

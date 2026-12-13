@@ -40,27 +40,16 @@
     </header>
 
     {{-- Resumen --}}
-    <section class="au-stats">
-        <div class="au-stat">
-            <span class="au-sq au-sq--blue"><i class="fas fa-stream"></i></span>
-            <strong>{{ number_format($resumen['total']) }}</strong>
-            <small>{{ $hayFiltros ? 'Eventos con estos filtros' : 'Eventos registrados' }}</small>
-        </div>
-        <div class="au-stat">
-            <span class="au-sq au-sq--green"><i class="fas fa-calendar-day"></i></span>
-            <strong>{{ number_format($resumen['hoy']) }}</strong>
-            <small>Hoy</small>
-        </div>
-        <a href="{{ route('audit-logs.index', array_merge($q, ['sensibles' => $filtros['sensibles'] ? null : 1])) }}" class="au-stat au-stat--link {{ $filtros['sensibles'] ? 'is-active' : '' }}">
-            <span class="au-sq au-sq--red"><i class="fas fa-exclamation-triangle"></i></span>
-            <strong>{{ number_format($resumen['sensibles']) }}</strong>
-            <small>Acciones sensibles {!! $filtros['sensibles'] ? '· <u>quitar filtro</u>' : '· ver' !!}</small>
-        </a>
-        <div class="au-stat">
-            <span class="au-sq au-sq--purple"><i class="fas fa-users"></i></span>
-            <strong>{{ number_format($resumen['usuarios']) }}</strong>
-            <small>Usuarios con actividad</small>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-stream" etiqueta="Eventos" :valor="number_format($resumen['total'])"
+            :detalle="$hayFiltros ? 'Con estos filtros' : 'Registrados'" />
+        <x-kpi-color color="green" icono="fas fa-calendar-day" etiqueta="Hoy" :valor="number_format($resumen['hoy'])" detalle="Acciones del día" />
+        <x-kpi-color color="red" icono="fas fa-exclamation-triangle" etiqueta="Acciones sensibles" :valor="number_format($resumen['sensibles'])"
+            detalle="Borrados, permisos, claves"
+            :href="route('audit-logs.index', array_merge($q, ['sensibles' => $filtros['sensibles'] ? null : 1]))"
+            :enlace="$filtros['sensibles'] ? 'Quitar filtro' : 'Ver solo estas'"
+            :class="$filtros['sensibles'] ? 'is-active' : ''" />
+        <x-kpi-color color="purple" icono="fas fa-users" etiqueta="Usuarios con actividad" :valor="number_format($resumen['usuarios'])" detalle="Personas distintas" />
     </section>
 
     {{-- Actividad por día --}}

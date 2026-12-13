@@ -19,13 +19,13 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class CajaController extends Controller
 {
     private const DIFFERENCE_REQUIRES_NOTE = 5.00;
 
-    private const DENOMINACIONES = [
+    protected const DENOMINACIONES = [
         'billete_200' => ['label' => 'Billete S/ 200', 'value' => 200.00],
         'billete_100' => ['label' => 'Billete S/ 100', 'value' => 100.00],
         'billete_50' => ['label' => 'Billete S/ 50', 'value' => 50.00],
@@ -81,9 +81,19 @@ class CajaController extends Controller
                 ->with('error', 'Ya tienes una caja abierta. Primero debes cerrarla antes de iniciar otra.');
         }
 
+        $caja = $this->registrarApertura((float) $request->monto_apertura, $request->observacion_apertura);
+
+        return redirect()->route('caja.cierre')
+            ->with('success', 'Caja aperturada correctamente.')
+            ->with('ticket_caja_id', $caja->id);
+    }
+
+    /** Crea la caja del usuario actual y deja constancia en la auditoría. */
+    protected function registrarApertura(float $monto, ?string $observacion): Caja
+    {
         $caja = Caja::create([
             'user_id' => auth()->id(),
-            'monto_apertura' => $request->monto_apertura,
+            'monto_apertura' => $monto,
             'monto_cierre' => null,
             'total_cobros' => 0,
             'total_ventas' => 0,
@@ -93,11 +103,11 @@ class CajaController extends Controller
             'ingresos_otros' => 0,
             'ingresos_sin_metodo' => 0,
             'diferencia' => 0,
-            'saldo_esperado_efectivo' => (float) $request->monto_apertura,
+            'saldo_esperado_efectivo' => $monto,
             'fecha_apertura' => Carbon::now('America/Lima'),
             'fecha_cierre' => null,
             'estado' => 'abierta',
-            'observacion_apertura' => $request->observacion_apertura,
+            'observacion_apertura' => $observacion,
             'observacion_cierre' => null,
         ]);
 
@@ -113,9 +123,7 @@ class CajaController extends Controller
                 : 'Aperturo una nueva caja.'
         );
 
-        return redirect()->route('caja.cierre')
-            ->with('success', 'Caja aperturada correctamente.')
-            ->with('ticket_caja_id', $caja->id);
+        return $caja;
     }
 
     public function cierre()
@@ -175,6 +183,18 @@ class CajaController extends Controller
                 ->withInput();
         }
 
+        $this->registrarCierre($cajaAbierta, $resumen, $arqueoDetalle, $diferencia, $request->observacion_cierre);
+
+        return redirect()->route('caja.apertura')
+            ->with('success', 'Caja cerrada correctamente.')
+            ->with('ticket_caja_id', $cajaAbierta->id);
+    }
+
+    /** Guarda el cierre con el resumen y el arqueo, y lo registra en la auditoría. */
+    protected function registrarCierre(Caja $cajaAbierta, array $resumen, array $arqueoDetalle, float $diferencia, ?string $observacion): void
+    {
+        $montoCierre = (float) $arqueoDetalle['total'];
+
         $cajaAbierta->update([
             'closed_by' => auth()->id(),
             'monto_cierre' => $montoCierre,
@@ -191,7 +211,7 @@ class CajaController extends Controller
             'diferencia' => $diferencia,
             'fecha_cierre' => Carbon::now('America/Lima'),
             'estado' => 'cerrada',
-            'observacion_cierre' => $request->observacion_cierre,
+            'observacion_cierre' => $observacion,
         ]);
 
         AuditLogger::log(
@@ -204,13 +224,9 @@ class CajaController extends Controller
             ],
             'Cerro la caja del turno.'
         );
-
-        return redirect()->route('caja.apertura')
-            ->with('success', 'Caja cerrada correctamente.')
-            ->with('ticket_caja_id', $cajaAbierta->id);
     }
 
-    private function puedeCerrarCaja(Caja $caja): bool
+    protected function puedeCerrarCaja(Caja $caja): bool
     {
         return (int) $caja->user_id === (int) auth()->id();
     }
@@ -280,16 +296,25 @@ class CajaController extends Controller
                 'Cierre' => $row['fecha_cierre'],
                 'Responsable apertura' => $row['responsable_apertura'],
                 'Responsable cierre' => $row['responsable_cierre'],
-                'Monto apertura' => number_format((float) $row['monto_apertura'], 2),
-                'Ingresos' => number_format((float) $row['total_ingresos'], 2),
-                'Efectivo esperado' => number_format((float) $row['saldo_esperado_efectivo'], 2),
-                'Contado' => $row['monto_contado'] !== null ? number_format((float) $row['monto_contado'], 2) : '',
-                'Diferencia' => number_format((float) $row['diferencia'], 2),
-                'Observacion cierre' => $row['observacion_cierre'],
+                // Números reales (no texto) para que Excel pueda sumarlos
+                'Monto apertura' => round((float) $row['monto_apertura'], 2),
+                'Ingresos' => round((float) $row['total_ingresos'], 2),
+                'Efectivo esperado' => round((float) $row['saldo_esperado_efectivo'], 2),
+                'Contado' => $row['monto_contado'] !== null ? round((float) $row['monto_contado'], 2) : null,
+                'Diferencia' => round((float) $row['diferencia'], 2),
+                'Observación cierre' => $row['observacion_cierre'],
             ];
         });
 
-        return (new FastExcel($rows))->download('reporte_caja_' . $fecha->format('Ymd') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Reporte diario de caja', 'Del ' . $fecha->format('d/m/Y'), $rows, [
+            'Apertura' => 'fechahora',
+            'Cierre' => 'fechahora',
+            'Monto apertura' => 'soles',
+            'Ingresos' => 'soles',
+            'Efectivo esperado' => 'soles',
+            'Contado' => 'soles',
+            'Diferencia' => 'soles',
+        ])->descargar('reporte_caja_' . $fecha->format('Ymd') . '.xlsx');
     }
 
     public function exportarReporteDiarioPdf(Request $request)
@@ -412,7 +437,7 @@ class CajaController extends Controller
         return $this->calcularResumenCaja($caja);
     }
 
-    private function calcularResumenCaja(Caja $caja, ?Carbon $hasta = null): array
+    protected function calcularResumenCaja(Caja $caja, ?Carbon $hasta = null): array
     {
         $desde = Carbon::parse($caja->fecha_apertura)->timezone('America/Lima');
         $hasta = $hasta ? $hasta->copy()->timezone('America/Lima') : Carbon::now('America/Lima');
@@ -505,7 +530,7 @@ class CajaController extends Controller
         ];
     }
 
-    private function resolverResumenTicket(Caja $caja): array
+    protected function resolverResumenTicket(Caja $caja): array
     {
         if ($caja->estado === 'cerrada' && $this->tieneResumenPersistido($caja)) {
             $desde = Carbon::parse($caja->fecha_apertura)->timezone('America/Lima');
@@ -632,7 +657,7 @@ class CajaController extends Controller
         return $horas . ' h ' . $restoMinutos . ' min';
     }
 
-    private function reglasArqueo(): array
+    protected function reglasArqueo(): array
     {
         $rules = [];
 
@@ -643,7 +668,7 @@ class CajaController extends Controller
         return $rules;
     }
 
-    private function construirArqueoDetalle(array $conteos): array
+    protected function construirArqueoDetalle(array $conteos): array
     {
         $items = [];
         $total = 0.0;
@@ -668,7 +693,7 @@ class CajaController extends Controller
         ];
     }
 
-    private function normalizarArqueoDetalle(?array $detalle): array
+    protected function normalizarArqueoDetalle(?array $detalle): array
     {
         $items = [];
         $total = 0.0;
@@ -703,7 +728,7 @@ class CajaController extends Controller
         );
     }
 
-    private function buildDailyCashReport(Carbon $desde, Carbon $hasta): array
+    protected function buildDailyCashReport(Carbon $desde, Carbon $hasta): array
     {
         $cajas = Caja::with(['usuarioApertura', 'usuarioCierre'])
             ->where('fecha_apertura', '<=', $hasta->toDateTimeString())

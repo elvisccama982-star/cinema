@@ -16,7 +16,7 @@
 
 /* ── Fondo difuminado: cubre también la barra lateral y la superior ── */
 body.hp-app-shell:has(.modal.show) :is(.hp-sidebar, .hp-topbar) { z-index: 1030 !important; }
-body.hp-app-shell .modal-backdrop { background: rgba(0, 0, 0, .38) !important; -webkit-backdrop-filter: blur(8px) saturate(120%); backdrop-filter: blur(8px) saturate(120%); }
+body.hp-app-shell .modal-backdrop { background: rgba(15, 23, 42, .5) !important; }
 body.hp-app-shell .modal-backdrop.show { opacity: 1 !important; }
 body.hp-app-shell .modal-backdrop.fade:not(.show) { opacity: 0 !important; }
 
@@ -223,7 +223,7 @@ body.hp-app-shell .modal .btn.is-sending::after { content: ""; position: absolut
 }
 
 /* ── Alertas SweetAlert con el mismo lenguaje ── */
-body.hp-app-shell .swal2-container.swal2-backdrop-show { background: rgba(0, 0, 0, .38) !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+body.hp-app-shell .swal2-container.swal2-backdrop-show { background: rgba(15, 23, 42, .5) !important; }
 body.hp-app-shell .swal2-popup:not(.swal2-toast) { width: min(360px, calc(100vw - 32px)) !important; padding: 22px 20px 18px !important; border-radius: 22px !important; background: var(--hp-surface) !important; color: var(--hp-ink) !important; box-shadow: 0 24px 70px rgba(0, 0, 0, .3) !important; font-family: inherit; }
 body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon { width: 52px; height: 52px; margin: 2px auto 12px; border-width: 3px; }
 body.hp-app-shell .swal2-popup:not(.swal2-toast) .swal2-icon .swal2-icon-content { font-size: 32px; }

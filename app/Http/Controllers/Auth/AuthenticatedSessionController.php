@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\AccessLogger;
 use App\Support\AuditLogger;
+use App\Support\BloqueoIngreso;
+use App\Support\VerificacionDosPasos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -14,7 +16,7 @@ use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
-    private const MAX_FAILED_ATTEMPTS = 3;
+    private const MINUTOS_PARA_VERIFICAR = 10;
 
     public function create(): View
     {
@@ -71,7 +73,7 @@ class AuthenticatedSessionController extends Controller
             ])->onlyInput('username');
         }
 
-        if ($user->locked_at) {
+        if ($user->estaBloqueado()) {
             AccessLogger::record('login.blocked', [
                 'email' => $user->email,
                 'username' => $user->username,
@@ -80,56 +82,34 @@ class AuthenticatedSessionController extends Controller
             ], $user);
 
             return back()->withErrors([
-                'username' => 'Tu cuenta esta bloqueada. Solo un administrador puede desbloquearla.',
+                'username' => 'Tu cuenta está bloqueada por muchos intentos fallidos. Espera ' . BloqueoIngreso::MINUTOS_CUENTA . ' minutos o pide a un administrador que la desbloquee.',
             ])->onlyInput('username');
         }
 
-        if (Hash::check((string) $request->input('password'), $user->password)) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
-
-            $user->forceFill([
-                'last_login_at' => now('America/Lima'),
-                'failed_login_attempts' => 0,
-                'locked_at' => null,
-            ])->save();
-
-            RateLimiter::clear($rateLimitKey);
-
-            AccessLogger::record('login.success', [
-                'email' => $user->email,
-                'username' => $user->username,
-                'status' => 'success',
-                'session_id' => $request->session()->getId(),
-            ], $user);
-
-            AuditLogger::log(
-                'auth.login',
-                $user,
-                [
-                    'email' => $user->email,
-                    'username' => $user->username,
-                    'ip' => $request->ip(),
-                ],
-                'Inicio sesion en el sistema.'
-            );
-
-            if ($user->force_password_change) {
-                return redirect()
-                    ->route('security.force-password.edit')
-                    ->with('warning', 'Debes cambiar tu clave temporal antes de continuar.');
-            }
-
-            return redirect()->route('dashboard');
+        if (BloqueoIngreso::conexionBloqueada($user)) {
+            return back()->withErrors(['username' => BloqueoIngreso::mensajeConexion($user)])->onlyInput('username');
         }
 
-        $attempts = (int) $user->failed_login_attempts + 1;
-        $lockNow = $attempts >= self::MAX_FAILED_ATTEMPTS;
+        if (Hash::check((string) $request->input('password'), $user->password)) {
+            RateLimiter::clear($rateLimitKey);
+            BloqueoIngreso::limpiarConexion($user);
 
-        $user->forceFill([
-            'failed_login_attempts' => $attempts,
-            'locked_at' => $lockNow ? now('America/Lima') : null,
-        ])->save();
+            // Con Google Authenticator la clave sola no abre sesión: falta el código
+            if ($user->tieneDosPasos()) {
+                $request->session()->regenerate();
+                $request->session()->put('dos_pasos.pendiente', [
+                    'user_id' => $user->id,
+                    'expira' => now()->addMinutes(self::MINUTOS_PARA_VERIFICAR)->getTimestamp(),
+                ]);
+
+                return redirect()->route('login.dos-pasos');
+            }
+
+            return $this->completarIngreso($request, $user);
+        }
+
+        $lockNow = BloqueoIngreso::registrarFallo($user);
+        $attempts = (int) $user->failed_login_attempts;
 
         RateLimiter::hit($rateLimitKey, 60);
 
@@ -155,7 +135,7 @@ class AuthenticatedSessionController extends Controller
             );
 
             return back()->withErrors([
-                'username' => 'Tu cuenta fue bloqueada por varios intentos fallidos. Solicita desbloqueo al administrador.',
+                'username' => 'Tu cuenta quedó bloqueada ' . BloqueoIngreso::MINUTOS_CUENTA . ' minutos por muchos intentos fallidos.',
             ])->onlyInput('username');
         }
 
@@ -168,8 +148,112 @@ class AuthenticatedSessionController extends Controller
         ], $user);
 
         return back()->withErrors([
-            'username' => 'Las credenciales no son correctas. Intento ' . $attempts . ' de ' . self::MAX_FAILED_ATTEMPTS . '.',
+            'username' => 'Las credenciales no son correctas.',
         ])->onlyInput('username');
+    }
+
+    public function mostrarDosPasos(Request $request)
+    {
+        return $this->usuarioPendiente($request)
+            ? view('auth.dos-pasos')
+            : redirect()->route('login');
+    }
+
+    public function verificarDosPasos(Request $request)
+    {
+        $user = $this->usuarioPendiente($request);
+
+        if (! $user) {
+            $request->session()->forget('dos_pasos.pendiente');
+
+            return redirect()->route('login')->withErrors(['username' => 'La verificación venció. Vuelve a ingresar tu clave.']);
+        }
+
+        $request->validate(['codigo' => 'required|string|max:20'], ['codigo.required' => 'Escribe el código de verificación.']);
+
+        if (VerificacionDosPasos::bloqueado($user)) {
+            $request->session()->forget('dos_pasos.pendiente');
+
+            return redirect()->route('login')->withErrors([
+                'username' => 'Demasiados códigos incorrectos. Espera ' . VerificacionDosPasos::minutosDeEspera($user) . ' minutos antes de volver a intentar.',
+            ]);
+        }
+
+        $metodo = VerificacionDosPasos::comprobar($user, (string) $request->input('codigo'));
+
+        if (! $metodo) {
+            AccessLogger::record('login.two_factor.failed', [
+                'email' => $user->email,
+                'username' => $user->username,
+                'status' => 'warning',
+                'reason' => 'Código de verificación incorrecto',
+            ], $user);
+
+            return back()->withErrors(['codigo' => 'El código no es correcto o ya se usó. Espera el siguiente e inténtalo otra vez.']);
+        }
+
+        $request->session()->forget('dos_pasos.pendiente');
+
+        $respuesta = $this->completarIngreso($request, $user);
+
+        if ($metodo === 'recuperacion' && ! $user->force_password_change) {
+            $restantes = count($user->two_factor_recovery_codes ?? []);
+
+            return redirect()->route('profile.edit')->with('error', 'Entraste con un código de recuperación. Te quedan ' . $restantes . '. Si perdiste tu celular, desactiva y vuelve a activar Google Authenticator.');
+        }
+
+        return $respuesta;
+    }
+
+    private function usuarioPendiente(Request $request): ?User
+    {
+        $pendiente = $request->session()->get('dos_pasos.pendiente');
+
+        if (! $pendiente || ($pendiente['expira'] ?? 0) < now()->getTimestamp()) {
+            return null;
+        }
+
+        $user = User::find($pendiente['user_id'] ?? null);
+
+        return $user && $user->activo && ! $user->estaBloqueado() && $user->tieneDosPasos() ? $user : null;
+    }
+
+    private function completarIngreso(Request $request, User $user)
+    {
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        $user->forceFill([
+            'last_login_at' => now('America/Lima'),
+            'failed_login_attempts' => 0,
+            'locked_at' => null,
+        ])->save();
+
+        AccessLogger::record('login.success', [
+            'email' => $user->email,
+            'username' => $user->username,
+            'status' => 'success',
+            'session_id' => $request->session()->getId(),
+        ], $user);
+
+        AuditLogger::log(
+            'auth.login',
+            $user,
+            [
+                'email' => $user->email,
+                'username' => $user->username,
+                'ip' => $request->ip(),
+            ],
+            'Inicio sesion en el sistema.'
+        );
+
+        if ($user->force_password_change) {
+            return redirect()
+                ->route('security.force-password.edit')
+                ->with('warning', 'Debes cambiar tu clave temporal antes de continuar.');
+        }
+
+        return redirect()->route('dashboard');
     }
 
     public function destroy(Request $request)

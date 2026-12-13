@@ -52,14 +52,12 @@
     @endif
 
     {{-- Resumen: cada tarjeta filtra la lista --}}
-    <nav class="ha-stats" aria-label="Filtrar por tipo de evento">
+    <nav class="cc-grid cc-grid--auto" aria-label="Filtrar por tipo de evento">
         @foreach ($tarjetas as [$grupo, $nombre, $valor, $color, $icono])
-            <a href="{{ route('access-logs.index', $grupo ? array_merge($sinGrupo, ['grupo' => $grupo]) : $sinGrupo) }}"
-               class="ha-stat {{ $filtros['grupo'] === $grupo ? 'is-active' : '' }}" @if ($filtros['grupo'] === $grupo) aria-current="true" @endif>
-                <span class="ha-sq ha-sq--{{ $valor === 0 ? 'gray' : $color }}"><i class="bi {{ $icono }}"></i></span>
-                <strong>{{ number_format($valor) }}</strong>
-                <small>{{ $nombre }}</small>
-            </a>
+            <x-kpi-color :color="$valor === 0 ? 'slate' : $color" :icono="'bi ' . $icono" :etiqueta="$nombre" :valor="number_format($valor)"
+                :href="route('access-logs.index', $grupo ? array_merge($sinGrupo, ['grupo' => $grupo]) : $sinGrupo)"
+                :enlace="$filtros['grupo'] === $grupo ? 'Viendo' : 'Filtrar'"
+                :class="$filtros['grupo'] === $grupo ? 'is-active' : ''" />
         @endforeach
     </nav>
 
@@ -158,43 +156,17 @@
 </div>
 
 {{-- Enviar por correo --}}
-<div class="modal fade" id="haCorreo" tabindex="-1" role="dialog" aria-labelledby="haCorreoTitulo" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
-        <form method="POST" action="{{ route('access-logs.email') }}" class="modal-content">
-            @csrf
-            @foreach ($consulta as $clave => $valor)
-                <input type="hidden" name="{{ $clave }}" value="{{ $valor }}">
-            @endforeach
-            <div class="modal-header">
-                <h5 class="modal-title" id="haCorreoTitulo">Enviar historial por correo</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <p class="ha-mail-note">Se enviarán {{ number_format($logs->total()) }} {{ $logs->total() === 1 ? 'evento' : 'eventos' }} con los filtros actuales. Si son más de 200, el correo incluirá los más recientes.</p>
-                @if ($abrirCorreo)
-                    <div class="ha-form-error" role="alert"><i class="bi bi-exclamation-circle-fill"></i> <span>{{ session('error') ?: $errors->first() }}</span></div>
-                @endif
-                <div class="form-group">
-                    <label for="haDestino">Correo de destino</label>
-                    <input type="email" id="haDestino" name="destinatario" value="{{ old('destinatario') }}" class="form-control" placeholder="correo@dominio.com" autocomplete="email" required list="destinos-correo" autocomplete="off">
-                        @include('emails.partials.destinos', ['accion' => 'access_logs.emailed'])
-                </div>
-                <div class="form-group">
-                    <label for="haObservacion">Nota (opcional)</label>
-                    <input type="text" id="haObservacion" name="observacion" value="{{ old('observacion') }}" class="form-control" placeholder="Ej. Reporte de seguridad semanal" minlength="8" maxlength="255">
-                </div>
-                <div class="form-group mb-0">
-                    <label for="haCodigo">Código admin</label>
-                    <input type="password" id="haCodigo" name="codigo_admin" class="form-control" autocomplete="new-password" required>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light" data-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary">Enviar</button>
-            </div>
-        </form>
-    </div>
-</div>
+@include('emails.partials.ventana-envio', [
+    'id' => 'haCorreo',
+    'titulo' => 'Enviar historial por correo',
+    'ruta' => route('access-logs.email'),
+    'accion' => 'access_logs.emailed',
+    'ocultos' => $consulta,
+    'documento' => 'Historial de accesos',
+    'detalle' => number_format($logs->total()) . ($logs->total() === 1 ? ' evento' : ' eventos') . ' con los filtros actuales' . ($logs->total() > 200 ? ' (se envían los 200 más recientes)' : ''),
+    'placeholderNota' => 'Ej. Reporte de seguridad semanal',
+    'error' => $abrirCorreo ? (session('error') ?: $errors->first()) : null,
+])
 @stop
 
 @push('css')

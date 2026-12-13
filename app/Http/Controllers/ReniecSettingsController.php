@@ -26,9 +26,12 @@ class ReniecSettingsController extends Controller
         $this->requireAnyPermission(['users.edit']);
 
         $validated = $request->validate([
-            'base_url' => ['required', 'url', 'max:255'],
-            'token' => ['nullable', 'string', 'max:1000'],
+            'base_url' => ['required', 'url', 'max:255', 'regex:/^https?:\/\/[A-Za-z0-9._~:\/?&=%+-]+\z/'],
+            'token' => ['nullable', 'string', 'max:1000', 'regex:/^[A-Za-z0-9._~+\/=:-]+\z/'],
             'timeout' => ['required', 'integer', 'min:3', 'max:60'],
+        ], [
+            'base_url.regex' => 'La dirección tiene caracteres no permitidos.',
+            'token.regex' => 'El token tiene caracteres no permitidos.',
         ]);
 
         $values = [
@@ -121,6 +124,11 @@ class ReniecSettingsController extends Controller
 
     private function environmentValue(string $value): string
     {
+        // Un salto de línea añadiría otros ajustes al .env
+        if (preg_match('/[\x00-\x1F\x7F]/', $value)) {
+            throw new \InvalidArgumentException('Valor no permitido para el archivo .env.');
+        }
+
         if ($value === '' || preg_match('/[\s#"]/', $value) || str_contains($value, '\\')) {
             return '"' . Str::replace('"', '\\"', $value) . '"';
         }

@@ -1,9 +1,9 @@
 @extends('layouts.admin')
 
 @section('title', 'Nueva Sala')
-<head>
+@push('css')
     <link rel="icon" href="{{ asset('icons/sala.png') }}" type="image/x-icon">
-</head>
+@endpush
 @section('content_header')
     <h1 class="text-center text-dark font-weight-bold">Crear Nueva Sala</h1>
 @endsection

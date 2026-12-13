@@ -12,14 +12,14 @@ use App\Support\RangoFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class CobroController extends Controller
 {
     // Lo que realmente entró a caja: lo pagado menos el vuelto (igual que en el cierre de caja)
-    private const NETO = 'CASE WHEN cobros.monto > COALESCE(cobros.vuelto, 0) THEN cobros.monto - COALESCE(cobros.vuelto, 0) ELSE 0 END';
+    protected const NETO = 'CASE WHEN cobros.monto > COALESCE(cobros.vuelto, 0) THEN cobros.monto - COALESCE(cobros.vuelto, 0) ELSE 0 END';
 
-    private const METODOS = [
+    protected const METODOS = [
         'efectivo' => ['Efectivo', ['efectivo', 'cash']],
         'yape' => ['Yape / Plin', ['yape', 'plin', 'yape/plin', 'yape / plin']],
         'cumple' => ['Cortesía', ['cumple']],
@@ -175,7 +175,13 @@ class CobroController extends Controller
             'Responsable' => $cobro->registradoPor?->name ?? 'Sin registrar',
         ]);
 
-        return (new FastExcel($filas))->download('cobros_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Reporte de cobros', $this->textoRango($this->filtros($request)), $filas, [
+            'ID' => 'entero',
+            'Fecha' => 'fechahora',
+            'Pagado' => 'soles',
+            'Vuelto' => 'soles',
+            'Cobrado' => 'soles',
+        ])->descargar('cobros_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     private function paraExportar(array $filtros)
@@ -188,7 +194,7 @@ class CobroController extends Controller
             ->get();
     }
 
-    private function filtros(Request $request): array
+    protected function filtros(Request $request): array
     {
         ['desde' => $desde, 'hasta' => $hasta, 'todo' => $todo] = RangoFechas::desdeRequest($request);
 
@@ -216,7 +222,7 @@ class CobroController extends Controller
         ]);
     }
 
-    private function consulta(array $filtros): Builder
+    protected function consulta(array $filtros): Builder
     {
         $conocidos = collect(self::METODOS)->flatMap(fn ($metodo) => $metodo[1])->values()->all();
 
@@ -233,7 +239,7 @@ class CobroController extends Controller
                 ->orWhere('peliculas.titulo', 'like', '%' . $texto . '%')));
     }
 
-    private function claveMetodo(?string $metodo): string
+    protected function claveMetodo(?string $metodo): string
     {
         $metodo = strtolower(trim((string) $metodo));
 
@@ -246,7 +252,7 @@ class CobroController extends Controller
         return 'otros';
     }
 
-    private function nombreMetodo(string $clave): string
+    protected function nombreMetodo(string $clave): string
     {
         return self::METODOS[$clave][0] ?? 'Otros';
     }

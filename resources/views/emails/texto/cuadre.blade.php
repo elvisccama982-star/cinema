@@ -16,3 +16,6 @@ Ingresos S/ {{ number_format((float) $row['total_ingresos'], 2) }} · Esperado S
 @endforeach
 
 Enviado por {{ $sentBy }}
+
+--
+{{ \App\Models\CompanySetting::current()->display_name }} · Correo automático, no respondas a este mensaje.

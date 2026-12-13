@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title', 'Editar Producto')
 
-<head>
+@push('css')
     <link rel="icon" href="{{ asset('icons/producto.png') }}" type="image/x-icon">
     <!-- Bootstrap 5 CSS -->
     <!-- Font Awesome -->
@@ -363,7 +363,7 @@
             }
         }
     </style>
-</head>
+@endpush
 
 @section('content')
 <div class="container py-4">
@@ -594,6 +594,7 @@
     </div>
 </div>
 @endif
+@endsection
 
 @section('js')
 <!-- Bootstrap 5 JS -->

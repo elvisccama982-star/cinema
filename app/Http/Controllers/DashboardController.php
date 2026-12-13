@@ -170,7 +170,7 @@ class DashboardController extends Controller
         $stockBajoCount = Producto::where('stock', '<', 5)->count();
         $productosVencidos = Producto::whereDate('fecha_vencimiento', '<', $today)->where('stock', '>', 0)->count();
         $cajaAbierta = Caja::abierta()->exists();
-        $usuariosBloqueados = User::whereNotNull('locked_at')->count();
+        $usuariosBloqueados = User::bloqueados()->count();
         $fallidos24h = AccessLog::where('event', 'login.failed')
             ->where('happened_at', '>=', now('America/Lima')->subDay()->toDateTimeString())
             ->count();
@@ -188,6 +188,40 @@ class DashboardController extends Controller
                 $query->where('created_at', '>=', now('America/Lima')->subDays(60));
             })
             ->count();
+        // Ingresos del periodo por método de pago (servicios y productos juntos)
+        $rangoTexto = [$start->toDateTimeString(), $end->toDateTimeString()];
+        $porMetodo = collect();
+        $serviciosCobrados()->whereBetween('created_at', $rangoTexto)
+            ->selectRaw("COALESCE(NULLIF(metodo_pago, ''), 'sin_registrar') as metodo, SUM(precio) as total")
+            ->groupBy('metodo')->toBase()->get()
+            ->each(function ($fila) use ($porMetodo) { $porMetodo[$fila->metodo] = ($porMetodo[$fila->metodo] ?? 0) + (float) $fila->total; });
+        Venta::query()->where('ventas.estado', 'pagado')->whereBetween('ventas.created_at', $rangoTexto)
+            ->leftJoin('alquileres', 'alquileres.id', '=', 'ventas.alquiler_id')
+            ->selectRaw("COALESCE(NULLIF(ventas.metodo_pago, ''), NULLIF(alquileres.metodo_pago, ''), 'sin_registrar') as metodo, SUM(ventas.total) as total")
+            ->groupBy('metodo')->toBase()->get()
+            ->each(function ($fila) use ($porMetodo) { $porMetodo[$fila->metodo] = ($porMetodo[$fila->metodo] ?? 0) + (float) $fila->total; });
+        $nombresMetodo = ReporteController::METODOS + ['sin_registrar' => 'Sin registrar'];
+        $ingresosPorMetodo = $porMetodo->filter(fn ($total) => $total > 0)->sortDesc()
+            ->map(fn ($total, $clave) => ['metodo' => $nombresMetodo[$clave] ?? ucfirst((string) $clave), 'total' => round($total, 2)])
+            ->values();
+
+        // Servicios atendidos por día (sin cancelados) y operaciones cobradas para el ticket promedio
+        $mapServiciosDia = Alquiler::query()->where('estado', '!=', 'cancelado')->whereBetween('created_at', $rangoTexto)
+            ->selectRaw('DATE(created_at) as fecha, COUNT(*) as total')->groupBy('fecha')->toBase()->get()
+            ->pluck('total', 'fecha')->toArray();
+        $serviciosPorDia = array_map(fn ($dia) => (int) ($mapServiciosDia[$dia] ?? 0), $period);
+        $operacionesPeriodo = $serviciosCobrados()->whereBetween('created_at', $rangoTexto)->count()
+            + Venta::where('estado', 'pagado')->whereBetween('created_at', $rangoTexto)->count();
+        $ticketPromedio = $operacionesPeriodo > 0 ? $ventasTotales / $operacionesPeriodo : 0;
+
+        // Embudo de clientes: registrados → vinieron en 60 días → volvieron (2 o más visitas)
+        $embudoClientes = [
+            ['etiqueta' => 'Registrados', 'valor' => $totalClientes],
+            ['etiqueta' => 'Vinieron en 60 días', 'valor' => max(0, $totalClientes - $clientesInactivos)],
+            ['etiqueta' => 'Volvieron (2+ visitas)', 'valor' => Cliente::has('alquileres', '>=', 2)->count()],
+            ['etiqueta' => 'Frecuentes (5+ visitas)', 'valor' => Cliente::has('alquileres', '>=', 5)->count()],
+        ];
+
         $operationalHighlights = [
             [
                 'label' => 'Caja actual',
@@ -269,7 +303,13 @@ class DashboardController extends Controller
             'quickActions',
             'operationalHighlights',
             'customerHighlights',
-            'clientesFrecuentes'
+            'clientesFrecuentes',
+            'salasOcupadas',
+            'ingresosPorMetodo',
+            'serviciosPorDia',
+            'operacionesPeriodo',
+            'ticketPromedio',
+            'embudoClientes'
         ));
     }
 

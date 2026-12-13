@@ -19,11 +19,11 @@ use App\Support\RangoFechas;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class SupervisionController extends Controller
 {
-    private const LOW_STOCK_THRESHOLD = 5;
+    public const LOW_STOCK_THRESHOLD = 5;
 
     public const EXPIRY_SOON_DAYS = 10;
 
@@ -37,6 +37,12 @@ class SupervisionController extends Controller
     {
         $this->requireAnyPermission(['supervision.view']);
 
+        return view('supervision.panel', $this->datosPanel());
+    }
+
+    /** Cajas abiertas, ingresos de hoy, servicios en curso y alertas; los usan la web y la app. */
+    protected function datosPanel(): array
+    {
         $now = now('America/Lima');
         $today = $now->copy()->startOfDay();
         $rangoHoy = [$today->toDateTimeString(), $now->toDateTimeString()];
@@ -127,7 +133,7 @@ class SupervisionController extends Controller
             ],
         ];
 
-        return view('supervision.panel', [
+        return [
             'cajasAbiertas' => $cajasAbiertas,
             'ingresosHoy' => $cobrosHoyMonto + (float) (clone $ventasHoy)->sum('total'),
             'cobrosHoyCantidad' => (clone $cobrosHoy)->count(),
@@ -140,7 +146,7 @@ class SupervisionController extends Controller
             'actividadReciente' => auth()->user()?->can('audit.view')
                 ? AuditLog::with('actor')->latest()->take(7)->get()
                 : collect(),
-        ]);
+        ];
     }
 
     public function alertas()
@@ -200,7 +206,10 @@ class SupervisionController extends Controller
             $rows->push($fila('Caja', $persona, $persona->aperturas + $persona->cierres, $persona->total_ingresos, 'Aperturas: ' . $persona->aperturas . ' | Cierres: ' . $persona->cierres . ' | Diferencia: S/ ' . number_format((float) $persona->diferencia_total, 2)));
         }
 
-        return (new FastExcel($rows))->download('responsables_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Responsables por módulo', null, $rows, [
+            'Cantidad' => ['tipo' => 'entero', 'total' => true],
+            'Monto' => 'soles',
+        ])->descargar('responsables_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
     public function exportResponsablesPdf(Request $request)
@@ -282,7 +291,7 @@ class SupervisionController extends Controller
         return back()->with('success', 'Resumen de alertas enviado correctamente a ' . $validated['destinatario'] . '.');
     }
 
-    private function resolveResponsablesPayload(Request $request): array
+    protected function resolveResponsablesPayload(Request $request): array
     {
         $filtros = RangoFechas::desdeRequest($request) + ['user_id' => $request->integer('user_id') ?: null];
         $userId = $filtros['user_id'];
@@ -441,7 +450,7 @@ class SupervisionController extends Controller
         ];
     }
 
-    private function buildAlertSummary(array $alertas): array
+    protected function buildAlertSummary(array $alertas): array
     {
         return [
             'stock_bajo' => $alertas['productos_stock_bajo']->count(),
@@ -453,7 +462,7 @@ class SupervisionController extends Controller
         ];
     }
 
-    private function buildOperationalAlerts(): array
+    protected function buildOperationalAlerts(): array
     {
         $today = now('America/Lima')->startOfDay();
         $expiryLimit = $today->copy()->addDays(self::EXPIRY_SOON_DAYS);

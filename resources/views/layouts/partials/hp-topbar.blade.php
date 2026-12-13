@@ -1,6 +1,11 @@
 @php
-    $notifications = collect($appNotifications ?? []);
-    $notificationCount = (int) ($appNotificationsCount ?? 0);
+    $tituloPantalla = trim(html_entity_decode(strip_tags($__env->yieldContent('title')), ENT_QUOTES, 'UTF-8'));
+    $usuario = Auth::user();
+    $verCaja = $usuario && $usuario->can('cash.open') || $usuario && $usuario->can('cash.close');
+    $cajaAbierta = $verCaja && \App\Support\CajaGuard::cajaAbierta();
+    $rolUsuario = $usuario
+        ? \App\Support\RoleCatalog::primaryRoleNameFor($usuario->getRoleNames()->all())
+        : null;
     $accentLabels = [
         'morado' => 'Morado', 'fucsia' => 'Fucsia', 'oceano' => 'Océano',
         'esmeralda' => 'Esmeralda', 'azul' => 'Azul', 'cielo' => 'Cielo',
@@ -19,41 +24,38 @@
             <div class="hp-topbar__context">
                 @yield('content_top_nav_left')
             </div>
+        @elseif ($tituloPantalla !== '')
+            <div class="hp-topbar__titulo">{{ $tituloPantalla }}</div>
         @endif
     </div>
 
+    <form action="{{ route('global-search.index') }}" method="GET" class="hp-topbar__buscar" role="search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" name="q" placeholder="Buscar clientes, películas, ventas…" aria-label="Buscar en el sistema" autocomplete="off">
+    </form>
+
     <div class="hp-topbar__right">
-        <details class="hp-popover hp-notifications">
-            <summary class="hp-topbar__icon-button" aria-label="Ver notificaciones">
-                <i class="bi bi-bell" aria-hidden="true"></i>
-                @if ($notificationCount > 0)
-                    <span class="hp-notification-count">{{ min($notificationCount, 99) }}</span>
-                @endif
-            </summary>
-            <div class="hp-popover__panel hp-notifications__panel">
-                <div class="hp-popover__heading">
-                    <div><strong>{{ $notificationCount }} alertas activas</strong><small>Eventos importantes del sistema</small></div>
-                    <i class="bi bi-bell" aria-hidden="true"></i>
-                </div>
-                <div class="hp-notifications__list">
-                    @forelse ($notifications as $notification)
-                        <a href="{{ $notification['url'] ?? '#' }}" class="hp-notification-item">
-                            <span class="hp-notification-item__icon"><i class="{{ $notification['icon'] ?? 'bi bi-bell' }}" aria-hidden="true"></i></span>
-                            <span><strong>{{ $notification['title'] ?? 'Notificación' }}</strong><small>{{ $notification['message'] ?? '' }}</small></span>
-                            @if (!empty($notification['count']))<b>{{ $notification['count'] }}</b>@endif
-                        </a>
-                    @empty
-                        <p class="hp-popover__empty">Sin alertas nuevas por ahora.</p>
-                    @endforelse
-                </div>
-            </div>
+        @if ($verCaja)
+            <a href="{{ url($cajaAbierta ? 'caja/cierre' : 'caja/apertura') }}" class="hp-caja-chip {{ $cajaAbierta ? 'is-abierta' : '' }}" title="{{ $cajaAbierta ? 'Ir al cierre de caja' : 'Abrir caja' }}">
+                <span class="hp-caja-chip__punto" aria-hidden="true"></span>{{ $cajaAbierta ? 'Caja abierta' : 'Caja cerrada' }}
+            </a>
+        @endif
+
+        <span class="hp-reloj" id="hp-reloj" title="Hora de Lima">{{ now('America/Lima')->translatedFormat('D d M') }} · {{ now('America/Lima')->format('h:i A') }}</span>
+
+        <span class="hp-topbar__separador" aria-hidden="true"></span>
+
+        <details class="hp-popover hp-notifications" id="hp-notificaciones" data-url="{{ route('notificaciones.panel') }}">
+            @include('layouts.partials.hp-notificaciones')
         </details>
+        @can('cash.view')
+            @include('layouts.partials.hp-aviso-yape')
+        @endcan
 
         <details class="hp-popover hp-appearance">
-            <summary class="hp-appearance__trigger">
-                <span class="hp-appearance__icon"><i class="bi bi-palette-fill" aria-hidden="true"></i></span>
-                <span><strong>Apariencia</strong><small id="hp-appearance-summary">Claro · Océano</small></span>
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            <summary class="hp-topbar__icon-button" aria-label="Cambiar apariencia" title="Apariencia">
+                <i class="bi bi-palette" aria-hidden="true"></i>
+                <span class="sr-only" id="hp-appearance-summary">Claro · Océano</span>
             </summary>
             <div class="hp-popover__panel hp-appearance__panel">
                 <div class="hp-popover__heading">
@@ -80,8 +82,6 @@
             </div>
         </details>
 
-        <span class="hp-company-chip"><i class="bi bi-building" aria-hidden="true"></i><span>Centro de operaciones</span></span>
-        <span class="hp-date-chip"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ now('America/Lima')->format('d/m/Y') }}</span>
 
         @yield('content_top_nav_right')
 
@@ -89,7 +89,7 @@
             <details class="hp-popover hp-user-menu">
                 <summary class="hp-user-trigger">
                     <span class="hp-user-avatar">{{ mb_strtoupper(mb_substr(Auth::user()->name, 0, 1)) }}</span>
-                    <span><strong>{{ Auth::user()->name }}</strong><small>Usuario del sistema</small></span>
+                    <span><strong>{{ Auth::user()->name }}</strong><small>{{ $rolUsuario ? \App\Support\RoleCatalog::displayRoleName($rolUsuario) : 'Usuario' }}</small></span>
                     <i class="bi bi-chevron-down" aria-hidden="true"></i>
                 </summary>
                 <div class="hp-popover__panel hp-user-menu__panel">
@@ -103,3 +103,26 @@
         @endif
     </div>
 </header>
+
+<script>
+    (function () {
+        const reloj = document.getElementById('hp-reloj');
+        const dia = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', weekday: 'short', day: '2-digit', month: 'short' });
+        const hora = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: true });
+        const pintar = () => { reloj.textContent = dia.format(new Date()).replace(/[.,]/g, '') + ' · ' + hora.format(new Date()).replace(/\s*([ap])\.?\s*m\.?/i, (_, letra) => ' ' + letra.toUpperCase() + 'M'); };
+        pintar();
+        setInterval(pintar, 20000);
+
+        // La campana se renueva sola; con el panel abierto no se toca para no moverlo mientras se lee
+        const campana = document.getElementById('hp-notificaciones');
+        setInterval(async () => {
+            if (document.hidden || campana.open) return;
+            try {
+                const respuesta = await fetch(campana.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (respuesta.ok && !respuesta.redirected) campana.innerHTML = await respuesta.text();
+            } catch (error) {
+                // Sin conexión queda el último dato; se reintenta en la siguiente vuelta
+            }
+        }, 60000);
+    })();
+</script>

@@ -10,6 +10,12 @@ use Spatie\Permission\Models\Role;
 
 abstract class Controller
 {
+    /** Registros por página pedidos por el cliente, con tope para que no pueda sobrecargar el servidor. */
+    protected function porPagina(Request $request, int $defecto = 20, int $maximo = 100): int
+    {
+        return min(max($request->integer('per_page', $defecto), 1), $maximo);
+    }
+
     protected function isApiRequest(?Request $request = null): bool
     {
         $request ??= request();

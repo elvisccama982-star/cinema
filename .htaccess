@@ -1,0 +1,15 @@
+# Este proyecto está dentro de htdocs: sin estas reglas, Apache entregaría
+# el .env, los respaldos y los registros a quien los pida en el navegador.
+# Solo la carpeta public/ debe verse. En un servidor real, apunta el sitio a public/.
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^$ public/ [L]
+    RewriteRule ^(?!public(/|$)) - [F,L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

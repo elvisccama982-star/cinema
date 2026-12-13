@@ -108,7 +108,8 @@ class ClientePortalController extends Controller
             ->values()
             ->map(function (PromotionCode $promotion) {
                 return [
-                    'code' => $promotion->code,
+                    // Con solo el DNI cualquiera entra aquí: el código personal no se muestra
+                    'code' => filled($promotion->target_cliente_id) || filled($promotion->target_dni) ? null : $promotion->code,
                     'name' => $promotion->name,
                     'description' => $promotion->description,
                     'discount_label' => $promotion->discount_type === 'fixed'

@@ -18,10 +18,10 @@ use Illuminate\Validation\Rule;
 
 class ClienteController extends Controller
 {
-    private const READ_PERMISSIONS = ['clients.view', 'services.view', 'sales.view', 'reports.view', 'supervision.view'];
-    private const WRITE_PERMISSIONS = ['clients.create', 'clients.edit', 'services.create', 'sales.create'];
-    private const REPORT_PERMISSIONS = ['clients.report', 'reports.view', 'supervision.view'];
-    private const DELETE_PERMISSIONS = ['clients.delete', 'users.edit'];
+    protected const READ_PERMISSIONS = ['clients.view', 'services.view', 'sales.view', 'reports.view', 'supervision.view'];
+    protected const WRITE_PERMISSIONS = ['clients.create', 'clients.edit', 'services.create', 'sales.create'];
+    protected const REPORT_PERMISSIONS = ['clients.report', 'reports.view', 'supervision.view'];
+    protected const DELETE_PERMISSIONS = ['clients.delete', 'users.edit'];
 
     public function index(Request $request)
     {
@@ -40,10 +40,54 @@ class ClienteController extends Controller
         $cumpleFiltro = match ($filtro) { 'cumple_hoy' => 'hoy', 'cumple_mes' => 'mes', default => 'todos' };
         $soloDuplicados = $filtro === 'duplicados';
         $month = now('America/Lima')->month;
-        $day = now('America/Lima')->day;
 
-        $duplicateIds = $this->duplicateMemberIds();
-        $clientes = Cliente::query()
+        $clientes = $this->consultaClientes($search, $filtro)
+            ->paginate(12)
+            ->withQueryString();
+
+        $clientes->getCollection()->transform(fn (Cliente $cliente) => $this->decorarCliente($cliente));
+
+        $stats = $this->estadisticasClientes();
+
+        $topClientes = Cliente::query()
+            ->withCount('alquileres as servicios_total')
+            ->whereHas('alquileres')
+            ->orderByDesc('servicios_total')
+            ->limit(6)
+            ->get();
+
+        $cumpleanerosMes = Cliente::query()
+            ->whereMonth('fecha_nacimiento', $month)
+            ->get()
+            ->sortBy(fn (Cliente $cliente) => (int) $cliente->fecha_nacimiento?->format('d'))
+            ->take(10)
+            ->values();
+
+        $duplicateGroups = $this->duplicateGroups()->take(8);
+
+        return view('clientes.index', compact(
+            'clientes',
+            'stats',
+            'search',
+            'filtro',
+            'cumpleFiltro',
+            'soloDuplicados',
+            'topClientes',
+            'cumpleanerosMes',
+            'duplicateGroups'
+        ));
+    }
+
+    /** Lista filtrada de clientes con sus visitas; la usan la web y la app. */
+    protected function consultaClientes(string $search, string $filtro)
+    {
+        $month = now('America/Lima')->month;
+        $day = now('America/Lima')->day;
+        $cumpleFiltro = match ($filtro) { 'cumple_hoy' => 'hoy', 'cumple_mes' => 'mes', default => 'todos' };
+        $soloDuplicados = $filtro === 'duplicados';
+        $duplicateIds = $soloDuplicados ? $this->duplicateMemberIds() : collect();
+
+        return Cliente::query()
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($subQuery) use ($search) {
                     $subQuery
@@ -71,11 +115,12 @@ class ClienteController extends Controller
             ])
             ->withMax('alquileres as ultima_visita_at', 'created_at')
             ->orderByDesc('ultima_visita_at')
-            ->orderBy('nombre_completo')
-            ->paginate(12)
-            ->withQueryString();
+            ->orderBy('nombre_completo');
+    }
 
-        $clientes->getCollection()->transform(function (Cliente $cliente) {
+    /** Fidelidad, frecuencia e inactividad de un cliente de la lista. */
+    protected function decorarCliente(Cliente $cliente): Cliente
+    {
             $cliente->loyalty_status = ClientLoyaltyService::status($cliente);
             $ultimaVisita = $cliente->ultima_visita_at ? Carbon::parse($cliente->ultima_visita_at)->timezone('America/Lima') : null;
             $cliente->es_frecuente = (int) $cliente->servicios_registrados_count >= 3;
@@ -84,9 +129,15 @@ class ClienteController extends Controller
             $cliente->es_inactivo = ! $ultimaVisita || $cliente->dias_sin_visita >= 90;
 
             return $cliente;
-        });
+    }
 
-        $stats = [
+    /** Cifras de las tarjetas de la lista de clientes. */
+    protected function estadisticasClientes(): array
+    {
+        $month = now('America/Lima')->month;
+        $day = now('America/Lima')->day;
+
+        return [
             'total' => Cliente::count(),
             'nuevos_mes' => Cliente::whereYear('created_at', now('America/Lima')->year)
                 ->whereMonth('created_at', $month)
@@ -101,33 +152,6 @@ class ClienteController extends Controller
                 ->count(),
             'duplicados' => $this->duplicateGroups()->count(),
         ];
-
-        $topClientes = Cliente::query()
-            ->withCount('alquileres as servicios_total')
-            ->whereHas('alquileres')
-            ->orderByDesc('servicios_total')
-            ->limit(6)
-            ->get();
-
-        $cumpleanerosMes = Cliente::query()
-            ->whereMonth('fecha_nacimiento', $month)
-            ->orderByRaw('DAY(fecha_nacimiento) asc')
-            ->limit(10)
-            ->get();
-
-        $duplicateGroups = $this->duplicateGroups()->take(8);
-
-        return view('clientes.index', compact(
-            'clientes',
-            'stats',
-            'search',
-            'filtro',
-            'cumpleFiltro',
-            'soloDuplicados',
-            'topClientes',
-            'cumpleanerosMes',
-            'duplicateGroups'
-        ));
     }
 
     public function show(Cliente $cliente)
@@ -147,39 +171,8 @@ class ClienteController extends Controller
             ->latest('id')
             ->paginate(8, ['*'], 'ventas_page');
 
-        $serviciosPagados = (clone $rentalsQuery)->where('estado', 'pagado')->count();
-        $gastoServicios = (clone $rentalsQuery)->where('estado', 'pagado')->sum('precio');
-        $gastoProductos = (clone $salesQuery)->where('estado', 'pagado')->sum('total');
-        $totalServicios = (clone $rentalsQuery)->count();
-        $ultimaVisita = (clone $rentalsQuery)->max('created_at');
-        $totalVentas = (clone $salesQuery)->count();
-        $productosComprados = (clone $salesQuery)
-            ->join('venta_detalle', 'ventas.id', '=', 'venta_detalle.venta_id')
-            ->sum('venta_detalle.cantidad');
-
-        $metrics = [
-            'total_servicios' => $totalServicios,
-            'servicios_pagados' => $serviciosPagados,
-            'servicios_pendientes' => (clone $rentalsQuery)->where('estado', 'pendiente')->count(),
-            'total_ventas' => $totalVentas,
-            'productos_comprados' => (int) $productosComprados,
-            'gasto_servicios' => (float) $gastoServicios,
-            'gasto_productos' => (float) $gastoProductos,
-            'gasto_total' => (float) $gastoServicios + (float) $gastoProductos,
-            'ultima_visita' => $ultimaVisita ? Carbon::parse($ultimaVisita) : null,
-            'ticket_promedio' => $serviciosPagados > 0 ? round($gastoServicios / $serviciosPagados, 2) : 0,
-        ];
-
-        $topProductos = DB::table('venta_detalle')
-            ->join('ventas', 'venta_detalle.venta_id', '=', 'ventas.id')
-            ->join('alquileres', 'ventas.alquiler_id', '=', 'alquileres.id')
-            ->join('productos', 'venta_detalle.producto_id', '=', 'productos.id')
-            ->where('alquileres.cliente_id', $cliente->id)
-            ->selectRaw('productos.nombre, SUM(venta_detalle.cantidad) as cantidad_total, SUM(venta_detalle.subtotal) as total')
-            ->groupBy('productos.id', 'productos.nombre')
-            ->orderByDesc('cantidad_total')
-            ->limit(8)
-            ->get();
+        $metrics = $this->metricasCliente($cliente);
+        $topProductos = $this->productosFavoritos($cliente);
 
         $openRentals = (clone $rentalsQuery)
             ->with(['pelicula', 'sala'])
@@ -201,6 +194,51 @@ class ClienteController extends Controller
             'openRentals',
             'possibleDuplicates'
         ));
+    }
+
+    /** Visitas, compras y gasto de un cliente. */
+    protected function metricasCliente(Cliente $cliente): array
+    {
+        $rentalsQuery = $this->rentalsQueryFor($cliente);
+        $salesQuery = $this->salesQueryFor($cliente);
+
+        $serviciosPagados = (clone $rentalsQuery)->where('estado', 'pagado')->count();
+        $gastoServicios = (clone $rentalsQuery)->where('estado', 'pagado')->sum('precio');
+        $gastoProductos = (clone $salesQuery)->where('estado', 'pagado')->sum('total');
+        $totalServicios = (clone $rentalsQuery)->count();
+        $ultimaVisita = (clone $rentalsQuery)->max('created_at');
+        $totalVentas = (clone $salesQuery)->count();
+        $productosComprados = (clone $salesQuery)
+            ->join('venta_detalle', 'ventas.id', '=', 'venta_detalle.venta_id')
+            ->sum('venta_detalle.cantidad');
+
+        return [
+            'total_servicios' => $totalServicios,
+            'servicios_pagados' => $serviciosPagados,
+            'servicios_pendientes' => (clone $rentalsQuery)->where('estado', 'pendiente')->count(),
+            'total_ventas' => $totalVentas,
+            'productos_comprados' => (int) $productosComprados,
+            'gasto_servicios' => (float) $gastoServicios,
+            'gasto_productos' => (float) $gastoProductos,
+            'gasto_total' => (float) $gastoServicios + (float) $gastoProductos,
+            'ultima_visita' => $ultimaVisita ? Carbon::parse($ultimaVisita) : null,
+            'ticket_promedio' => $serviciosPagados > 0 ? round($gastoServicios / $serviciosPagados, 2) : 0,
+        ];
+    }
+
+    /** Productos que más compra el cliente. */
+    protected function productosFavoritos(Cliente $cliente)
+    {
+        return DB::table('venta_detalle')
+            ->join('ventas', 'venta_detalle.venta_id', '=', 'ventas.id')
+            ->join('alquileres', 'ventas.alquiler_id', '=', 'alquileres.id')
+            ->join('productos', 'venta_detalle.producto_id', '=', 'productos.id')
+            ->where('alquileres.cliente_id', $cliente->id)
+            ->selectRaw('productos.nombre, SUM(venta_detalle.cantidad) as cantidad_total, SUM(venta_detalle.subtotal) as total')
+            ->groupBy('productos.id', 'productos.nombre')
+            ->orderByDesc('cantidad_total')
+            ->limit(8)
+            ->get();
     }
 
     public function create()
@@ -340,6 +378,12 @@ class ClienteController extends Controller
     {
         $this->requireAnyPermission(self::REPORT_PERMISSIONS);
 
+        return view('clientes.report', $this->datosReporteClientes());
+    }
+
+    /** Ranking, cifras, cumpleaños del mes y duplicados; los usan la web y la app. */
+    protected function datosReporteClientes(): array
+    {
         $month = now('America/Lima')->month;
         $clientes = Cliente::query()
             ->withCount(['alquileres as servicios_total', 'alquileres as servicios_pendientes' => fn ($query) => $query->enCurso()])
@@ -362,25 +406,30 @@ class ClienteController extends Controller
             });
 
         $summary = [
+            'total' => Cliente::count(),
+            'nuevos_mes' => Cliente::where('created_at', '>=', now('America/Lima')->startOfMonth())->count(),
             'cumple_mes' => Cliente::whereMonth('fecha_nacimiento', $month)->count(),
             'cumple_hoy' => Cliente::whereMonth('fecha_nacimiento', $month)->whereDay('fecha_nacimiento', now('America/Lima')->day)->count(),
             'duplicados' => $this->duplicateGroups()->count(),
+            // Mismo criterio que el filtro "Inactivos" de la lista de clientes
             'clientes_inactivos' => Cliente::query()
                 ->whereDoesntHave('alquileres', function ($query) {
-                    $query->where('created_at', '>=', now('America/Lima')->subDays(60));
+                    $query->where('created_at', '>=', now('America/Lima')->subDays(90));
                 })
                 ->count(),
         ];
 
-        return view('clientes.report', [
+        return [
             'ranking' => $clientes,
             'summary' => $summary,
+            // Se ordena por día en PHP para que funcione con cualquier base de datos
             'cumpleanerosMes' => Cliente::whereMonth('fecha_nacimiento', $month)
-                ->orderByRaw('DAY(fecha_nacimiento) asc')
-                ->limit(15)
-                ->get(),
+                ->get()
+                ->sortBy(fn (Cliente $cliente) => (int) $cliente->fecha_nacimiento?->format('d'))
+                ->take(15)
+                ->values(),
             'duplicateGroups' => $this->duplicateGroups()->take(10),
-        ]);
+        ];
     }
 
     public function merge(Request $request, Cliente $cliente)
@@ -408,7 +457,15 @@ class ClienteController extends Controller
         }
 
         $target = Cliente::findOrFail($validated['target_client_id']);
+        $this->fusionarClientes($cliente, $target, $validated['observacion_seguridad']);
 
+        return redirect()->route('clientes.show', $target)
+            ->with('success', 'Clientes fusionados correctamente.');
+    }
+
+    /** Pasa servicios, cupones y datos de [$cliente] a [$target] y borra la ficha origen. */
+    protected function fusionarClientes(Cliente $cliente, Cliente $target, string $observacion): void
+    {
         DB::transaction(function () use ($cliente, $target) {
             Alquiler::query()
                 ->where('cliente_id', $cliente->id)
@@ -444,16 +501,13 @@ class ClienteController extends Controller
             [
                 'source_client_id' => $cliente->id,
                 'target_client_id' => $target->id,
-                'observacion_seguridad' => $validated['observacion_seguridad'],
+                'observacion_seguridad' => $observacion,
             ],
             'Fusiono dos fichas de cliente.'
         );
-
-        return redirect()->route('clientes.show', $target)
-            ->with('success', 'Clientes fusionados correctamente.');
     }
 
-    private function validateCliente(Request $request, ?Cliente $cliente = null): array
+    protected function validateCliente(Request $request, ?Cliente $cliente = null): array
     {
         // Limpieza previa: espacios repetidos, teléfono solo con dígitos y correo en minúsculas
         $request->merge([
@@ -491,7 +545,7 @@ class ClienteController extends Controller
         ]);
     }
 
-    private function fillCliente(Cliente $cliente, array $validated): void
+    protected function fillCliente(Cliente $cliente, array $validated): void
     {
         $nombreCompleto = trim((string) $validated['nombre_completo']);
         $cliente->dni = $validated['dni'] ?? null;
@@ -512,19 +566,19 @@ class ClienteController extends Controller
         return 'cliente-' . $suffix . '@cliente.local';
     }
 
-    private function rentalsQueryFor(Cliente $cliente)
+    protected function rentalsQueryFor(Cliente $cliente)
     {
         return Alquiler::query()->where('cliente_id', $cliente->id);
     }
 
-    private function salesQueryFor(Cliente $cliente)
+    protected function salesQueryFor(Cliente $cliente)
     {
         return Venta::query()->whereHas('alquiler', function ($query) use ($cliente) {
             $query->where('cliente_id', $cliente->id);
         });
     }
 
-    private function duplicateGroups(): Collection
+    protected function duplicateGroups(): Collection
     {
         $groups = collect();
 
@@ -569,7 +623,7 @@ class ClienteController extends Controller
         return $groups->values();
     }
 
-    private function duplicateMemberIds(): Collection
+    protected function duplicateMemberIds(): Collection
     {
         return $this->duplicateGroups()
             ->flatMap(fn ($group) => $group['members']->pluck('id'))
@@ -577,7 +631,7 @@ class ClienteController extends Controller
             ->values();
     }
 
-    private function possibleDuplicatesFor(Cliente $cliente): Collection
+    protected function possibleDuplicatesFor(Cliente $cliente): Collection
     {
         return Cliente::query()
             ->whereKeyNot($cliente->id)
@@ -594,7 +648,7 @@ class ClienteController extends Controller
             ->get();
     }
 
-    private function whatsappUrl(?string $phone): ?string
+    protected function whatsappUrl(?string $phone): ?string
     {
         if (! filled($phone)) {
             return null;

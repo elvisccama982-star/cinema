@@ -26,7 +26,7 @@ class VentaApiController extends Controller
             $query->where('alquiler_id', $request->integer('alquiler_id'));
         }
 
-        $ventas = $query->paginate($request->integer('per_page', 20));
+        $ventas = $query->paginate($this->porPagina($request));
         $ventas->getCollection()->transform(fn (Venta $venta) => $this->mapSale($venta));
 
         return response()->json([

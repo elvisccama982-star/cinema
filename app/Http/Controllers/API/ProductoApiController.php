@@ -31,7 +31,7 @@ class ProductoApiController extends Controller
             $query->where('categoria_id', $request->integer('categoria_id'));
         }
 
-        $productos = $query->paginate($request->integer('per_page', 20));
+        $productos = $query->paginate($this->porPagina($request));
         $productos->getCollection()->transform(fn (Producto $producto) => $this->mapProduct($producto));
 
         return response()->json([
@@ -40,11 +40,26 @@ class ProductoApiController extends Controller
         ]);
     }
 
+    /** Detalle como la vista "show" de la web: últimos movimientos del kardex. */
     public function show(Producto $producto)
     {
+        $movimientos = $producto->movimientosStock()->with('responsable:id,name')->latest()->take(8)->get();
+        $ultimaVenta = $producto->movimientosStock()->where('tipo', 'salida_venta')->latest()->value('created_at');
+
         return response()->json([
             'success' => true,
-            'data' => $this->mapProduct($producto->load('categoria:id,nombre')),
+            'data' => $this->mapProduct($producto->load('categoria:id,nombre')) + [
+                'imagen_grande' => $producto->imagen ? (\App\Support\ImagenMovil::url($producto->imagen, 600) ?? url('storage/' . $producto->imagen)) : null,
+                'ultima_venta' => $ultimaVenta ? \Illuminate\Support\Carbon::parse($ultimaVenta)->toISOString() : null,
+                'vendidas_30_dias' => (int) abs($producto->movimientosStock()->where('tipo', 'salida_venta')->where('created_at', '>=', now()->subDays(30))->sum('cantidad')),
+                'movimientos' => $movimientos->map(fn ($m) => [
+                    'fecha' => optional($m->created_at)->toISOString(),
+                    'tipo' => $m->tipo_legible,
+                    'cantidad' => (int) $m->cantidad,
+                    'stock_nuevo' => (int) $m->stock_nuevo,
+                    'responsable' => $m->responsable?->name ?? 'Sistema',
+                ])->values(),
+            ],
         ]);
     }
 
@@ -76,13 +91,13 @@ class ProductoApiController extends Controller
 
         MovimientoStockLogger::registrar($producto, [
             'tipo' => 'entrada_inicial',
-            'origen' => 'api_publica',
+            'origen' => 'app_movil',
             'cantidad' => (int) $producto->stock,
             'stock_anterior' => 0,
             'stock_nuevo' => (int) $producto->stock,
-            'motivo' => 'Stock inicial desde API publica.',
+            'motivo' => 'Stock inicial desde la app.',
             'detalle' => 'Creacion del producto desde la app movil.',
-            'user_id' => null,
+            'user_id' => auth()->id(),
         ]);
 
         return response()->json([
@@ -134,13 +149,13 @@ class ProductoApiController extends Controller
         if ($stockAnterior !== $stockNuevo) {
             MovimientoStockLogger::registrar($producto, [
                 'tipo' => 'ajuste_edicion',
-                'origen' => 'api_publica',
+                'origen' => 'app_movil',
                 'cantidad' => $stockNuevo - $stockAnterior,
                 'stock_anterior' => $stockAnterior,
                 'stock_nuevo' => $stockNuevo,
-                'motivo' => 'Cambio de stock desde API publica.',
+                'motivo' => 'Cambio de stock desde la app.',
                 'detalle' => 'Actualizacion del producto desde la app movil.',
-                'user_id' => null,
+                'user_id' => auth()->id(),
             ]);
         }
 
@@ -151,17 +166,65 @@ class ProductoApiController extends Controller
         ]);
     }
 
-    public function destroy(Producto $producto)
+    public function destroy(Request $request, Producto $producto)
     {
-        if ($producto->imagen) {
-            Storage::disk('public')->delete($producto->imagen);
+        // Igual que en la web: código admin y sin borrar productos con ventas
+        $request->validate(['codigo_admin' => 'required|string'], ['codigo_admin.required' => 'Ingresa el código admin.']);
+        if (! \App\Support\AdminCodeGuard::validate($request->input('codigo_admin'))) {
+            return response()->json(['success' => false, 'message' => \App\Support\AdminCodeGuard::errorMessage()], 422);
+        }
+        if (($ventas = $producto->detallesVenta()->count()) > 0) {
+            return response()->json(['success' => false, 'message' => "No se puede eliminar \"{$producto->nombre}\": aparece en {$ventas} venta(s). Deja su stock en 0 si ya no se vende."], 422);
         }
 
+        \App\Support\AuditLogger::log('products.deleted', $producto, ['producto_id' => $producto->id, 'nombre' => $producto->nombre], 'Eliminó un producto desde la app.');
+        $imagen = $producto->imagen;
         $producto->delete();
+        if ($imagen) {
+            Storage::disk('public')->delete($imagen);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Producto eliminado correctamente.',
+        ]);
+    }
+
+    /** Foto del producto desde el celular (galería o cámara). Reemplaza la anterior. */
+    public function subirImagen(Request $request, Producto $producto)
+    {
+        $request->validate(
+            ['imagen' => 'required|image|mimes:jpeg,png,jpg,webp|max:4096'],
+            ['imagen.required' => 'Elige una imagen.', 'imagen.image' => 'El archivo debe ser una imagen.', 'imagen.max' => 'La imagen no puede pesar más de 4 MB.'],
+        );
+
+        $anterior = $producto->imagen;
+        $producto->imagen = $request->file('imagen')->store('productos', 'public');
+        $producto->save();
+        if ($anterior) {
+            Storage::disk('public')->delete($anterior);
+        }
+        \App\Support\AuditLogger::log('products.image_updated', $producto, ['id' => $producto->id], 'Cambió la foto de un producto desde la app.');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Foto guardada.',
+            'data' => $this->mapProduct($producto->fresh('categoria:id,nombre')),
+        ]);
+    }
+
+    public function quitarImagen(Producto $producto)
+    {
+        if ($producto->imagen) {
+            Storage::disk('public')->delete($producto->imagen);
+            $producto->imagen = null;
+            $producto->save();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Foto quitada.',
+            'data' => $this->mapProduct($producto->fresh('categoria:id,nombre')),
         ]);
     }
 
@@ -177,7 +240,7 @@ class ProductoApiController extends Controller
             'categoria_id' => $producto->categoria_id,
             'categoria' => $producto->categoria?->nombre,
             'fecha_vencimiento' => $producto->fecha_vencimiento,
-            'imagen' => $producto->imagen ? url('storage/' . $producto->imagen) : null,
+            'imagen' => $producto->imagen ? (\App\Support\ImagenMovil::url($producto->imagen) ?? url('storage/' . $producto->imagen)) : null,
             'created_at' => optional($producto->created_at)->toISOString(),
             'updated_at' => optional($producto->updated_at)->toISOString(),
         ];

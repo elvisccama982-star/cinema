@@ -11,6 +11,9 @@
         ->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
     $eventos = [
         'login.success' => ['Inició sesión', 'fa-sign-in-alt', 'ok'],
+        'login.two_factor.failed' => ['Código de verificación incorrecto', 'fa-shield-alt', 'warn'],
+        'account.two_factor.enabled' => ['Activó Google Authenticator', 'fa-shield-alt', 'ok'],
+        'account.two_factor.disabled' => ['Google Authenticator desactivado', 'fa-shield-alt', 'warn'],
         'login.failed' => ['Intento fallido', 'fa-exclamation', 'warn'],
         'login.blocked' => ['Acceso bloqueado', 'fa-lock', 'crit'],
         'login.rejected' => ['Acceso rechazado', 'fa-ban', 'crit'],
@@ -67,27 +70,11 @@
 
     {{-- Actividad del mes --}}
     <h2 class="prf-section">Tu actividad este mes</h2>
-    <section class="prf-stats">
-        <div class="prf-stat">
-            <span class="prf-stat__icon" style="background:var(--ios-blue,#007aff)"><i class="fas fa-film"></i></span>
-            <span class="prf-stat__value">{{ number_format($actividad['servicios']) }}</span>
-            <span class="prf-stat__label">Servicios registrados</span>
-        </div>
-        <div class="prf-stat">
-            <span class="prf-stat__icon" style="background:var(--ios-orange,#ff9500)"><i class="fas fa-shopping-bag"></i></span>
-            <span class="prf-stat__value">{{ number_format($actividad['ventas']) }}</span>
-            <span class="prf-stat__label">Ventas registradas</span>
-        </div>
-        <div class="prf-stat">
-            <span class="prf-stat__icon" style="background:var(--ios-green,#34c759)"><i class="fas fa-coins"></i></span>
-            <span class="prf-stat__value">S/ {{ number_format($actividad['cobrado'], 2) }}</span>
-            <span class="prf-stat__label">Cobrado por ti</span>
-        </div>
-        <div class="prf-stat">
-            <span class="prf-stat__icon" style="background:var(--ios-purple,#af52de)"><i class="fas fa-cash-register"></i></span>
-            <span class="prf-stat__value">{{ number_format($actividad['cajas']) }}</span>
-            <span class="prf-stat__label">Cajas aperturadas</span>
-        </div>
+    <section class="cc-grid">
+        <x-kpi-color color="blue" icono="fas fa-film" etiqueta="Servicios registrados" :valor="number_format($actividad['servicios'])" detalle="Este mes" />
+        <x-kpi-color color="orange" icono="fas fa-shopping-bag" etiqueta="Ventas registradas" :valor="number_format($actividad['ventas'])" detalle="Este mes" />
+        <x-kpi-color color="green" icono="fas fa-coins" etiqueta="Cobrado por ti" :valor="'S/ ' . number_format($actividad['cobrado'], 2)" detalle="Este mes" />
+        <x-kpi-color color="purple" icono="fas fa-cash-register" etiqueta="Cajas aperturadas" :valor="number_format($actividad['cajas'])" detalle="Este mes" />
     </section>
 
     <div class="prf-grid">
@@ -216,6 +203,8 @@
                 <p class="prf-hint">Sin accesos registrados.</p>
             @endforelse
         </section>
+
+        @include('profile.partials.dos-pasos')
     </div>
 </div>
 @stop
@@ -273,7 +262,10 @@
     .prf-field > span { flex: 0 0 110px; font-size: 14px; color: var(--hp-ink); }
     .prf-field input { flex: 1; min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; color: var(--hp-ink); font-size: 15px; text-align: right; }
     .prf-field input:focus { color: var(--hp-primary); }
-    body.hp-app-shell .hp-main .prf-field input { height: 46px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+    .prf-field:focus-within { box-shadow: inset 0 0 0 2px rgba(var(--hp-primary-rgb), .45); }
+    .prf-list .prf-field:first-child { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+    .prf-list .prf-field:last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+    body.hp-app-shell .hp-main .prf-field input { height: 46px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; outline: 0 !important; background: transparent !important; box-shadow: none !important; }
     .prf-field--ro strong { flex: 1; text-align: right; font-weight: 500; color: var(--hp-muted); }
     .prf-eye { border: 0; background: transparent; color: var(--hp-muted); padding: 6px; }
     .prf-error { padding: 0 14px 10px; color: var(--ios-red, #ff3b30); font-size: 12.5px; font-weight: 500; text-align: right; }
@@ -302,6 +294,36 @@
     .prf-row__body strong { font-size: 14px; font-weight: 600; color: var(--hp-ink); }
     .prf-row__body small { font-size: 12.5px; color: var(--hp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .prf-row time { font-size: 12.5px; color: var(--hp-muted); white-space: nowrap; }
+
+    /* Google Authenticator */
+    .prf-card--ancho { grid-column: 1 / -1; scroll-margin-top: 84px; }
+    .prf-card--ancho .prf-card__head > div { flex: 1; }
+    .prf-2fa-estado { flex: none; padding: 4px 11px; border-radius: 999px; background: var(--ios-fill, #f2f2f7); color: var(--hp-muted); font-size: 12.5px; font-weight: 600; }
+    .prf-2fa-estado.is-activo { background: var(--hp-success-soft); color: var(--hp-success); }
+    .prf-2fa-inicio { max-width: 460px; }
+    .prf-2fa-inicio .prf-actions { justify-content: flex-start; }
+    .prf-2fa-config { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    .prf-2fa-qr { flex: none; padding: 10px; border-radius: 14px; background: #fff; line-height: 0; box-shadow: 0 0 0 1px var(--hp-border); }
+    .prf-2fa-pasos { flex: 1 1 280px; min-width: 0; }
+    .prf-2fa-pasos ol { margin: 0 0 12px; padding-left: 18px; color: var(--hp-ink); font-size: 14px; line-height: 1.7; }
+    .prf-2fa-manual { margin-bottom: 12px; font-size: 13px; color: var(--hp-muted); }
+    .prf-2fa-manual summary { color: var(--hp-primary); font-weight: 600; cursor: pointer; }
+    .prf-2fa-manual p { margin: 6px 0 4px; }
+    .prf-2fa-manual code { display: block; padding: 8px 10px; border-radius: 8px; background: var(--ios-fill, #f2f2f7); color: var(--hp-ink); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    .prf-2fa-enlace { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--hp-muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .prf-2fa-codigos { margin-bottom: 16px; padding: 14px; border-radius: 14px; background: var(--hp-warning-soft); color: var(--hp-ink); }
+    .prf-2fa-codigos > strong { color: var(--hp-warning); font-size: 14px; }
+    .prf-2fa-codigos p { margin: 4px 0 10px; font-size: 13px; }
+    .prf-2fa-codigos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+    .prf-2fa-codigos code { display: block; padding: 7px 8px; border-radius: 8px; background: var(--hp-surface); color: var(--hp-ink); font-size: 14px; font-weight: 700; text-align: center; }
+    .prf-2fa-aviso { margin: 8px 4px 0; color: var(--hp-warning); font-size: 13px; font-weight: 600; }
+    .prf-2fa-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 14px; }
+    .prf-2fa-acciones h4 { margin: 0 0 8px; color: var(--hp-ink); font-size: 14px; font-weight: 700; }
+
+    @media (max-width: 767px) {
+        .prf-2fa-acciones { grid-template-columns: minmax(0, 1fr); }
+        .prf-2fa-config { justify-content: center; }
+    }
 
     @media (max-width: 991px) {
         .prf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -391,6 +413,25 @@
     nueva.addEventListener('input', evaluar);
     confirma.addEventListener('input', evaluar);
 
+    // Copiar los códigos de recuperación
+    const copiar = document.getElementById('prf-2fa-copiar');
+    if (copiar) {
+        copiar.addEventListener('click', async function () {
+            const codigos = [...document.querySelectorAll('#prf-2fa-lista code')].map((c) => c.textContent).join('\n');
+            try {
+                await navigator.clipboard.writeText(codigos);
+            } catch (error) {
+                const campo = document.createElement('textarea');
+                campo.value = codigos;
+                document.body.appendChild(campo);
+                campo.select();
+                document.execCommand('copy');
+                campo.remove();
+            }
+            this.textContent = '¡Copiados!';
+        });
+    }
+
     // Evita doble envío
     document.querySelectorAll('.prf-form').forEach(function (form) {
         form.addEventListener('submit', function () {
@@ -399,6 +440,14 @@
             btn.style.opacity = .6;
         });
     });
+
+    if (window.location.hash === '#dos-pasos') {
+        document.getElementById('dos-pasos').scrollIntoView({ block: 'center' });
+    }
+
+    @if($errors->dosPasos->isNotEmpty())
+        document.getElementById('dos-pasos').scrollIntoView({ block: 'center' });
+    @endif
 
     @if($errors->updatePassword->isNotEmpty())
         document.getElementById('prf-clave').scrollIntoView({ behavior: 'smooth', block: 'center' });

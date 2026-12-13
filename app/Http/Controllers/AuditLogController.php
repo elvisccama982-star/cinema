@@ -7,7 +7,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\ExcelConDiseno;
 
 class AuditLogController extends Controller
 {
@@ -57,6 +57,10 @@ class AuditLogController extends Controller
         'roles.updated' => 'Editó un rol',
         'roles.deleted' => 'Eliminó un rol',
         'security.admin_code.updated' => 'Cambió el código admin',
+        'auth.two_factor.enabled' => 'Activó Google Authenticator',
+        'auth.two_factor.disabled' => 'Desactivó Google Authenticator',
+        'auth.two_factor.removed' => 'Quitó Google Authenticator de una cuenta',
+        'auth.two_factor.recovery_regenerated' => 'Generó códigos de recuperación',
         'security.admin_code.locked' => 'Bloqueó el código admin por intentos fallidos',
         'services.created' => 'Registró un servicio',
         'services.updated' => 'Editó un servicio',
@@ -74,7 +78,10 @@ class AuditLogController extends Controller
         'products.category.created' => 'Creó una categoría de productos',
         'products.category.updated' => 'Editó una categoría de productos',
         'products.category.deleted' => 'Eliminó una categoría de productos',
+        'movies.updated' => 'Editó una película',
         'movies.deleted' => 'Eliminó una película',
+        'movies.imported' => 'Importó películas',
+        'movies.formats_unified' => 'Unificó el formato de las películas',
         'clients.created' => 'Creó un cliente',
         'clients.updated' => 'Editó un cliente',
         'clients.deleted' => 'Eliminó un cliente',
@@ -180,10 +187,11 @@ class AuditLogController extends Controller
                 ];
             });
 
-        return (new FastExcel($filas))->download('auditoria_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
+        return ExcelConDiseno::desdeFilas('Auditoría del sistema', $filas->count() >= 5000 ? 'Últimos 5000 registros' : null, $filas, ['Fecha' => 'fechahora', 'Datos' => ['ancho' => 60]])
+            ->descargar('auditoria_' . now('America/Lima')->format('Ymd_His') . '.xlsx');
     }
 
-    private function filtros(Request $request): array
+    protected function filtros(Request $request): array
     {
         $fecha = function ($valor, bool $fin) {
             try {
@@ -211,7 +219,7 @@ class AuditLogController extends Controller
         ];
     }
 
-    private function query(array $f): Builder
+    protected function query(array $f): Builder
     {
         return AuditLog::query()
             ->when($f['search'] !== '', function ($q) use ($f) {
@@ -233,7 +241,7 @@ class AuditLogController extends Controller
             ->when($f['hasta'], fn ($q) => $q->where('created_at', '<=', $f['hasta']));
     }
 
-    private function sqlSensible(): string
+    protected function sqlSensible(): string
     {
         $condiciones = collect(self::SENSIBLES)->map(fn ($p) => "action LIKE '" . $p . "'")->implode(' OR ');
 
@@ -243,7 +251,7 @@ class AuditLogController extends Controller
     /**
      * Agrega al registro sus textos legibles y la metadata ya filtrada.
      */
-    private function presentar(AuditLog $log): AuditLog
+    protected function presentar(AuditLog $log): AuditLog
     {
         // Registros antiguos guardaron el código admin como etiqueta: no se muestra
         if ($log->subject_type === \App\Models\AdminCode::class) {

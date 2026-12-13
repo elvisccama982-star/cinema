@@ -1,11 +1,12 @@
 @php
     $fecha = fn ($valor) => \Carbon\Carbon::parse($valor)->format('d/m/Y');
-    $color = fn ($cantidad, $tinta) => (int) $cantidad > 0 ? $tinta : '#1b7f3b';
+    $color = fn ($cantidad, $tinta) => (int) $cantidad > 0 ? $tinta : '#15803d';
 @endphp
 @extends('emails.layouts.base', [
+    'etiqueta' => 'Supervisión',
     'titulo' => 'Alertas operativas',
-    'subtitulo' => now('America/Lima')->format('d/m/Y h:i A'),
-    'preheader' => $estado['titulo'],
+    'subtitulo' => 'Al ' . now('America/Lima')->format('d/m/Y') . ' a las ' . now('America/Lima')->format('h:i A'),
+    'preheader' => $estado['titulo'] . ' · ' . $estado['detalle'],
     'enviadoPor' => $sentBy,
 ])
 
@@ -14,14 +15,14 @@
     @include('emails.partials.nota', ['observacion' => $observacion])
 
     @include('emails.partials.cifras', ['cifras' => [
-        ['Vencidos', $summary['vencidos'], $color($summary['vencidos'], '#c5281c')],
-        ['Por vencer', $summary['por_vencer'], $color($summary['por_vencer'], '#a15c00')],
-        ['Stock bajo', $summary['stock_bajo'], $color($summary['stock_bajo'], '#a15c00')],
+        ['Vencidos', $summary['vencidos'], $color($summary['vencidos'], '#b91c1c')],
+        ['Por vencer', $summary['por_vencer'], $color($summary['por_vencer'], '#b45309')],
+        ['Stock bajo', $summary['stock_bajo'], $color($summary['stock_bajo'], '#b45309')],
     ]])
     @include('emails.partials.cifras', ['cifras' => [
-        ['Cajas extendidas', $summary['caja_extensa'], $color($summary['caja_extensa'], '#c5281c')],
+        ['Cajas abiertas', $summary['caja_extensa'], $color($summary['caja_extensa'], '#b91c1c')],
         ['Permisos altos', $summary['permisos_altos']],
-        ['Usuarios inactivos', $summary['inactivos']],
+        ['Inactivos', $summary['inactivos']],
     ]])
 
     @include('emails.partials.lista', [
@@ -32,7 +33,7 @@
     @include('emails.partials.lista', [
         'titulo' => 'Cajas abiertas demasiado tiempo',
         'items' => collect($alerts['cajas_extensas'])->map(fn ($c) => 'Ticket #' . $c->ticket . ' · ' . $c->usuario . ' · abierta hace ' . $c->duracion)->all(),
-        'vacio' => 'Sin cajas extendidas.',
+        'vacio' => 'Sin cajas abiertas de más.',
     ])
     @include('emails.partials.lista', [
         'titulo' => 'Productos por vencer',

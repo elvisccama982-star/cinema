@@ -7,8 +7,10 @@ use App\Models\MobileApiToken;
 use App\Models\User;
 use App\Support\AccessLogger;
 use App\Support\AuditLogger;
+use App\Support\BloqueoIngreso;
 use App\Support\MobileTokenManager;
 use App\Support\MobileUserPayload;
+use App\Support\VerificacionDosPasos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,8 +18,6 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class MobileAuthController extends Controller
 {
-    private const MAX_FAILED_ATTEMPTS = 3;
-
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -28,6 +28,7 @@ class MobileAuthController extends Controller
             'device_name' => 'required|string|max:80',
             'device_id' => 'nullable|string|max:120',
             'platform' => 'nullable|string|max:40',
+            'two_factor_code' => 'nullable|string|max:20',
         ]);
 
         $login = trim((string) ($validated['login'] ?? $validated['username'] ?? $validated['email'] ?? ''));
@@ -80,7 +81,7 @@ class MobileAuthController extends Controller
             ], 403);
         }
 
-        if ($user->locked_at) {
+        if ($user->estaBloqueado()) {
             AccessLogger::record('mobile.login.blocked', [
                 'email' => $user->email,
                 'username' => $user->username,
@@ -92,12 +93,55 @@ class MobileAuthController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Tu cuenta esta bloqueada. Solo un administrador puede desbloquearla.',
+                'message' => 'Tu cuenta está bloqueada por muchos intentos fallidos. Espera ' . BloqueoIngreso::MINUTOS_CUENTA . ' minutos o pide a un administrador que la desbloquee.',
             ], 423);
+        }
+
+        if (BloqueoIngreso::conexionBloqueada($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => BloqueoIngreso::mensajeConexion($user),
+            ], 429);
         }
 
         if (! Hash::check($validated['password'], $user->password)) {
             return $this->handleFailedLogin($request, $user, $rateLimitKey, $validated['device_name']);
+        }
+
+        BloqueoIngreso::limpiarConexion($user);
+
+        if ($user->tieneDosPasos()) {
+            if (VerificacionDosPasos::bloqueado($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Demasiados códigos incorrectos. Espera ' . VerificacionDosPasos::minutosDeEspera($user) . ' minutos.',
+                ], 429);
+            }
+
+            if (blank($validated['two_factor_code'] ?? null)) {
+                return response()->json([
+                    'success' => false,
+                    'two_factor_required' => true,
+                    'message' => 'Escribe el código de Google Authenticator.',
+                ], 422);
+            }
+
+            if (! VerificacionDosPasos::comprobar($user, $validated['two_factor_code'])) {
+                AccessLogger::record('login.two_factor.failed', [
+                    'email' => $user->email,
+                    'username' => $user->username,
+                    'status' => 'warning',
+                    'reason' => 'Código de verificación incorrecto',
+                    'device_name' => $validated['device_name'],
+                    'channel' => 'mobile',
+                ], $user, $user);
+
+                return response()->json([
+                    'success' => false,
+                    'two_factor_required' => true,
+                    'message' => 'El código no es correcto o ya se usó.',
+                ], 422);
+            }
         }
 
         $user->forceFill([
@@ -342,13 +386,8 @@ class MobileAuthController extends Controller
 
     private function handleFailedLogin(Request $request, User $user, string $rateLimitKey, string $deviceName): JsonResponse
     {
-        $attempts = (int) $user->failed_login_attempts + 1;
-        $lockNow = $attempts >= self::MAX_FAILED_ATTEMPTS;
-
-        $user->forceFill([
-            'failed_login_attempts' => $attempts,
-            'locked_at' => $lockNow ? now('America/Lima') : null,
-        ])->save();
+        $lockNow = BloqueoIngreso::registrarFallo($user);
+        $attempts = (int) $user->failed_login_attempts;
 
         RateLimiter::hit($rateLimitKey, 60);
 
@@ -377,7 +416,7 @@ class MobileAuthController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Tu cuenta fue bloqueada por varios intentos fallidos. Solicita desbloqueo al administrador.',
+                'message' => 'Tu cuenta quedó bloqueada ' . BloqueoIngreso::MINUTOS_CUENTA . ' minutos por muchos intentos fallidos.',
             ], 423);
         }
 
@@ -393,7 +432,7 @@ class MobileAuthController extends Controller
 
         return response()->json([
             'success' => false,
-            'message' => 'Las credenciales no son correctas. Intento ' . $attempts . ' de ' . self::MAX_FAILED_ATTEMPTS . '.',
+            'message' => 'Las credenciales no son correctas.',
         ], 422);
     }
 

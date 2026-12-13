@@ -1582,12 +1582,14 @@
             }
         });
 
-        // Botón "Ahora": usa la hora actual redondeada a 5 minutos
+        // Botón "Ahora": usa la hora exacta del local, aunque la computadora esté en otra zona horaria
         $('#hora-entrada-ahora').on('click', function() {
-            const now = new Date();
-            let total = now.getHours() * 60 + Math.round(now.getMinutes() / 5) * 5;
-            total = total % 1440;
-            const value = String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+            const value = new Intl.DateTimeFormat('en-GB', {
+                timeZone: @json(config('app.timezone')),
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23'
+            }).format(new Date());
             $('#hora_entrada').val(value).trigger('input').trigger('change');
         });
 
@@ -2520,8 +2522,14 @@
             return true;
         }
 
+        // La entrada se llena sola con la hora actual, salvo que el usuario haya elegido otra.
+        let entradaManual = Boolean($('#hora_entrada').val());
+        $('.hp-time-picker[data-target="hora_entrada"] .hp-time-apply').on('click', function () { entradaManual = true; });
+        $('#hora-entrada-ahora').on('click', function (event) { if (event.originalEvent) entradaManual = false; });
+
         function setStep(step) {
             currentStep = Math.max(1, Math.min(totalSteps, step));
+            if (currentStep === 3 && !entradaManual) $('#hora-entrada-ahora').trigger('click');
             $('.rental-step').each(function () {
                 const active = Number($(this).data('wizard-step')) === currentStep;
                 $(this).toggleClass('is-active', active).attr('aria-hidden', active ? 'false' : 'true');

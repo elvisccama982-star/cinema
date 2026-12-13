@@ -24,27 +24,15 @@
     </header>
 
     {{-- Resumen --}}
-    <section class="pn-stats" aria-label="Resumen del día">
-        <div class="pn-stat">
-            <span class="pn-sq pn-sq--green"><i class="bi bi-cash-stack"></i></span>
-            <strong>{{ $dinero($ingresosHoy) }}</strong>
-            <small>Ingresos de hoy · {{ $cobrosHoyCantidad }} {{ $cobrosHoyCantidad === 1 ? 'cobro' : 'cobros' }}, {{ $ventasHoyCantidad }} {{ $ventasHoyCantidad === 1 ? 'venta' : 'ventas' }}</small>
-        </div>
-        <a href="#pn-cajas" class="pn-stat pn-stat--link">
-            <span class="pn-sq pn-sq--{{ $cantidadCajas ? 'blue' : 'gray' }}"><i class="bi bi-safe2-fill"></i></span>
-            <strong>{{ $cantidadCajas }}</strong>
-            <small>{{ $cantidadCajas === 1 ? 'Caja abierta' : 'Cajas abiertas' }}</small>
-        </a>
-        <a href="#pn-servicios" class="pn-stat pn-stat--link">
-            <span class="pn-sq pn-sq--{{ $serviciosActivosCantidad ? 'purple' : 'gray' }}"><i class="bi bi-play-circle-fill"></i></span>
-            <strong>{{ $serviciosActivosCantidad }}</strong>
-            <small>{{ $serviciosActivosCantidad === 1 ? 'Servicio sin cobrar' : 'Servicios sin cobrar' }}</small>
-        </a>
-        <a href="{{ route('supervision.alertas') }}" class="pn-stat pn-stat--link">
-            <span class="pn-sq pn-sq--{{ $alertasActivas ? 'red' : 'gray' }}"><i class="bi bi-exclamation-lg"></i></span>
-            <strong>{{ $alertasActivas }}</strong>
-            <small>{{ $alertasActivas === 1 ? 'Alerta activa' : 'Alertas activas' }}</small>
-        </a>
+    <section class="cc-grid" aria-label="Resumen del día">
+        <x-kpi-color color="green" icono="fas fa-money-bill-wave" etiqueta="Ingresos de hoy" :valor="$dinero($ingresosHoy)"
+            :detalle="$cobrosHoyCantidad . ($cobrosHoyCantidad === 1 ? ' cobro' : ' cobros') . ' · ' . $ventasHoyCantidad . ($ventasHoyCantidad === 1 ? ' venta' : ' ventas')" />
+        <x-kpi-color :color="$cantidadCajas ? 'blue' : 'slate'" icono="fas fa-cash-register" :etiqueta="$cantidadCajas === 1 ? 'Caja abierta' : 'Cajas abiertas'"
+            :valor="$cantidadCajas" detalle="Turnos operando ahora" href="#pn-cajas" />
+        <x-kpi-color :color="$serviciosActivosCantidad ? 'purple' : 'slate'" icono="fas fa-play-circle" :etiqueta="$serviciosActivosCantidad === 1 ? 'Servicio sin cobrar' : 'Servicios sin cobrar'"
+            :valor="$serviciosActivosCantidad" detalle="En sala o por cobrar" href="#pn-servicios" />
+        <x-kpi-color :color="$alertasActivas ? 'red' : 'slate'" icono="fas fa-exclamation-triangle" :etiqueta="$alertasActivas === 1 ? 'Alerta activa' : 'Alertas activas'"
+            :valor="$alertasActivas" detalle="Inventario, caja y accesos" :href="route('supervision.alertas')" />
     </section>
 
     <div class="pn-layout">

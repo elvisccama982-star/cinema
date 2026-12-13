@@ -26,7 +26,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Rap2hpoutre\FastExcel\FastExcel;
 
 class AlquilerController extends Controller
 {
@@ -992,6 +991,17 @@ class AlquilerController extends Controller
         try {
             DB::beginTransaction();
 
+            // Cobro esperado en caja: el Yape que llegó al celular queda unido a este servicio
+            $yape = null;
+            if ($metodo_pago === 'yape' && $request->filled('yape_id')) {
+                $yape = \App\Models\YapeRecibido::reservar((int) $request->input('yape_id'), $totalCobrar);
+                if (is_string($yape)) {
+                    DB::rollBack();
+
+                    return response()->json(['mensaje' => $yape, 'yape_no_disponible' => true], 409);
+                }
+            }
+
             $cobro = Cobro::create([
                 'alquiler_id' => $alquiler->id,
                 'monto' => $monto,
@@ -1013,6 +1023,8 @@ class AlquilerController extends Controller
                 $venta->save();
             }
 
+            $yape?->enlazar($alquiler->id, null);
+
             EstadoRecursos::pelicula($alquiler->pelicula_id);
             EstadoRecursos::sala($alquiler->sala_id);
 
@@ -1026,6 +1038,7 @@ class AlquilerController extends Controller
                     'cliente' => $alquiler->cliente,
                     'monto' => (float) $totalCobrar,
                     'metodo_pago' => $metodo_pago,
+                    'yape_id' => $yape?->id,
                     'responsable_id' => auth()->id(),
                     'caja_responsable_id' => $responsableCajaId,
                 ],
@@ -1034,6 +1047,7 @@ class AlquilerController extends Controller
 
             return response()->json([
                 'mensaje' => 'Pago realizado con exito',
+                'yape' => $yape?->datosEspera(),
                 'cobro' => $cobro,
                 'total_cobrado' => $totalCobrar,
                 'productos_total' => $productosTotal,
@@ -1141,27 +1155,69 @@ class AlquilerController extends Controller
         return $pdf->stream("ticket_alquiler_{$alquiler->id}.pdf");
     }
 
-    public function exportExcel()
+    /** Excel con diseño de los servicios; con ?desde=&hasta= (Y-m-d) se limita a ese rango. */
+    public function exportExcel(Request $request)
     {
         $this->requireAnyPermission(['services.view']);
 
-        $alquileres = Alquiler::with('pelicula')
-            ->get(['id', 'pelicula_id', 'cliente', 'sala_id', 'hora_entrada', 'hora_salida', 'precio', 'is_cumple']);
+        $fecha = function (?string $valor) {
+            try {
+                return filled($valor) ? Carbon::parse($valor) : null;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+        $desde = $fecha($request->query('desde'))?->startOfDay();
+        $hasta = $fecha($request->query('hasta'))?->endOfDay();
 
-        $data = $alquileres->map(function ($alquiler) {
+        $alquileres = Alquiler::with(['pelicula:id,titulo', 'sala:id,nombre,tipo'])
+            ->when($desde, fn ($q) => $q->where('created_at', '>=', $desde))
+            ->when($hasta, fn ($q) => $q->where('created_at', '<=', $hasta))
+            ->orderBy('id')
+            ->get();
+
+        $metodos = ['efectivo' => 'Efectivo', 'yape' => 'Yape', 'plin' => 'Plin', 'tarjeta' => 'Tarjeta', 'transferencia' => 'Transferencia', 'cumple' => 'Cortesía'];
+        $estados = ['pendiente' => 'En curso', 'finalizado' => 'Finalizado', 'pagado' => 'Pagado', 'cancelado' => 'Cancelado'];
+
+        $filas = $alquileres->map(function (Alquiler $a) use ($metodos, $estados) {
+            $sala = (string) ($a->sala->nombre ?? '');
+            $metodo = $a->is_cumple ? 'Cortesía (cumpleaños)' : ($metodos[$a->metodo_pago] ?? ucfirst((string) $a->metodo_pago));
+
             return [
-                'ID' => $alquiler->id,
-                'Pelicula' => $alquiler->pelicula ? $alquiler->pelicula->titulo : 'N/A',
-                'Cliente' => $alquiler->cliente,
-                'Sala ID' => $alquiler->sala_id,
-                'Hora Entrada' => $alquiler->hora_entrada,
-                'Hora Salida' => $alquiler->hora_salida,
-                'Precio' => $alquiler->precio,
-                'Cumpleanos' => $alquiler->is_cumple ? 'Si' : 'No',
+                $a->id,
+                $a->created_at,
+                $a->pelicula->titulo ?? 'Sin película',
+                mb_strtoupper((string) $a->cliente),
+                $sala === '' ? '—' : (is_numeric($sala) ? 'Sala ' . $sala : $sala),
+                $a->hora_entrada,
+                $a->hora_salida,
+                $metodo ?: '—',
+                $estados[$a->estado] ?? ucfirst((string) $a->estado),
+                (float) $a->descuento_monto > 0 ? $a->descuento_monto : null,
+                $a->is_cumple ? 0 : $a->precio,
             ];
         });
 
-        return (new FastExcel($data))->download('alquileres.xlsx');
+        $rango = $desde || $hasta
+            ? 'Del ' . ($desde?->format('d/m/Y') ?? 'inicio') . ' al ' . ($hasta?->format('d/m/Y') ?? 'hoy')
+            : 'Todos los servicios';
+
+        return \App\Support\ExcelConDiseno::nuevo('Reporte de servicios', $rango)
+            ->columnas([
+                ['titulo' => 'N.º', 'tipo' => 'entero', 'ancho' => 8],
+                ['titulo' => 'Fecha', 'tipo' => 'fecha', 'ancho' => 12],
+                ['titulo' => 'Película', 'ancho' => 38],
+                ['titulo' => 'Cliente', 'ancho' => 30],
+                ['titulo' => 'Sala', 'ancho' => 11],
+                ['titulo' => 'Entrada', 'tipo' => 'hora', 'ancho' => 11],
+                ['titulo' => 'Salida', 'tipo' => 'hora', 'ancho' => 11],
+                ['titulo' => 'Método de pago', 'ancho' => 20],
+                ['titulo' => 'Estado', 'ancho' => 12],
+                ['titulo' => 'Descuento', 'tipo' => 'soles', 'ancho' => 12, 'total' => true],
+                ['titulo' => 'Precio', 'tipo' => 'soles', 'ancho' => 13, 'total' => true],
+            ])
+            ->filas($filas)
+            ->descargar('servicios_' . now('America/Lima')->format('Ymd_Hi') . '.xlsx');
     }
 
     public function apiIndex(Request $request)
@@ -1183,7 +1239,7 @@ class AlquilerController extends Controller
             $query->where('pelicula_id', $request->integer('pelicula_id'));
         }
 
-        $alquileres = $query->paginate($request->integer('per_page', 10));
+        $alquileres = $query->paginate($this->porPagina($request, 10));
 
         return response()->json([
             'success' => true,

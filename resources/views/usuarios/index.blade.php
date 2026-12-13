@@ -622,13 +622,16 @@
         </div>
 
         {{-- Resumen: cada tarjeta filtra la tabla --}}
-        <div class="user-overview" aria-label="Resumen de usuarios">
+        <div class="cc-grid cc-grid--en-tarjeta" aria-label="Resumen de usuarios">
             @foreach ($stats as $stat)
-                <a href="{{ route('usuarios.index', $stat['filtro'] === 'todos' ? $baseParams : array_merge($baseParams, ['filtro' => $stat['filtro']])) }}"
-                   class="user-stat user-stat--{{ $stat['tone'] }} {{ $filtro === $stat['filtro'] ? 'is-active' : '' }} {{ in_array($stat['filtro'], ['bloqueados', 'cambio-clave']) && $stat['value'] > 0 ? 'needs-attention' : '' }}">
-                    <span class="user-stat__icon"><i class="fas {{ $stat['icon'] }}" aria-hidden="true"></i></span>
-                    <span class="user-stat__copy"><span class="user-stat__label">{{ $stat['label'] }}</span><strong class="user-stat__value">{{ $stat['value'] }}</strong></span>
-                </a>
+                <x-kpi-color
+                    :color="$stat['tone']"
+                    :icono="'fas ' . $stat['icon']"
+                    :etiqueta="$stat['label']"
+                    :valor="$stat['value']"
+                    :href="route('usuarios.index', $stat['filtro'] === 'todos' ? $baseParams : array_merge($baseParams, ['filtro' => $stat['filtro']]))"
+                    :enlace="$filtro === $stat['filtro'] ? 'Viendo' : 'Ver'"
+                    :class="$filtro === $stat['filtro'] ? 'is-active' : ''" />
             @endforeach
         </div>
 
@@ -693,7 +696,7 @@
                                 $iniciales = collect(preg_split('/\s+/', trim((string) $usuario->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') ?: '?';
                                 $ultimoAcceso = $usuario->last_login_at ? \Carbon\Carbon::parse($usuario->last_login_at) : null;
                             @endphp
-                            <tr class="{{ $usuario->locked_at ? 'is-locked' : '' }} {{ ! $usuario->activo && ! $esSuperAdmin ? 'is-inactive' : '' }}">
+                            <tr class="{{ $usuario->estaBloqueado() ? 'is-locked' : '' }} {{ ! $usuario->activo && ! $esSuperAdmin ? 'is-inactive' : '' }}">
                                 <td>
                                     <div class="user-cell">
                                         <span class="user-avatar">
@@ -721,7 +724,7 @@
                                 </td>
                                 <td>
                                     <div class="user-security">
-                                        @if ($usuario->locked_at)
+                                        @if ($usuario->estaBloqueado())
                                             <span class="security-chip security-chip-danger"><i class="fas fa-lock"></i> Bloqueado</span>
                                         @elseif ((int) $usuario->failed_login_attempts > 0)
                                             <span class="security-chip security-chip-muted"><i class="fas fa-exclamation-circle"></i> {{ $usuario->failed_login_attempts }}/3 intentos</span>
@@ -755,13 +758,24 @@
                                 </td>
                                 <td>
                                     <div class="actions-cell users-actions">
-                                        @if ($usuario->locked_at && $puedeGestionarSeguridad)
+                                        @if ($usuario->estaBloqueado() && $puedeGestionarSeguridad)
                                             <form action="{{ route('usuarios.unlock', $usuario->id) }}" method="POST" class="d-inline unlock-user-form">
                                                 @csrf
                                                 <input type="hidden" name="codigo_admin" class="codigo-admin-input">
                                                 <input type="hidden" name="observacion_seguridad" class="observacion-seguridad-input">
                                                 <button type="button" class="btn-unlock-pill unlock-user-button" data-username="{{ $usuario->name }}">
                                                     <i class="fas fa-lock-open"></i> Desbloquear
+                                                </button>
+                                            </form>
+                                        @endif
+
+                                        @if ($usuario->two_factor_confirmed_at && $puedeGestionarSeguridad)
+                                            <form action="{{ route('usuarios.quitar-dos-pasos', $usuario->id) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <input type="hidden" name="codigo_admin" class="codigo-admin-input">
+                                                <input type="hidden" name="observacion_seguridad" class="observacion-seguridad-input">
+                                                <button type="button" class="btn-action-vivid btn-view-vivid quitar-dos-pasos-button" data-username="{{ $usuario->name }}" title="Quitar Google Authenticator" aria-label="Quitar Google Authenticator de {{ $usuario->name }}">
+                                                    <i class="fas fa-shield-alt"></i>
                                                 </button>
                                             </form>
                                         @endif
@@ -1323,6 +1337,42 @@ Por seguridad, cambia tu clave al ingresar.`;
                 preConfirm: () => {
                     const codigo = document.getElementById('unlockAdminCode').value.trim();
                     const observacion = document.getElementById('unlockObservation').value.trim();
+
+                    if (!codigo || observacion.length < MIN_MOTIVO) {
+                        Swal.showValidationMessage('Ingresa el código admin y un motivo de al menos ' + MIN_MOTIVO + ' caracteres.');
+                        return false;
+                    }
+
+                    return { codigo, observacion };
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    form.querySelector('.codigo-admin-input').value = result.value.codigo;
+                    form.querySelector('.observacion-seguridad-input').value = result.value.observacion;
+                    form.submit();
+                }
+            });
+        });
+    });
+
+    document.querySelectorAll('.quitar-dos-pasos-button').forEach((button) => {
+        button.addEventListener('click', function () {
+            const form = this.closest('form');
+
+            Swal.fire({
+                title: 'Quitar Google Authenticator',
+                html: `
+                    <p class="mb-3"><strong>${escapeHtml(this.dataset.username)}</strong> podrá entrar solo con su clave. Úsalo si perdió su celular y sus códigos de recuperación.</p>
+                    <input type="password" id="quitar2faCodigo" class="swal2-input" placeholder="Código admin" autocomplete="off">
+                    <textarea id="quitar2faMotivo" class="swal2-textarea" placeholder="Motivo"></textarea>
+                `,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, quitar',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const codigo = document.getElementById('quitar2faCodigo').value.trim();
+                    const observacion = document.getElementById('quitar2faMotivo').value.trim();
 
                     if (!codigo || observacion.length < MIN_MOTIVO) {
                         Swal.showValidationMessage('Ingresa el código admin y un motivo de al menos ' + MIN_MOTIVO + ' caracteres.');

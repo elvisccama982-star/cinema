@@ -18,7 +18,7 @@ class MobileUserPayload
             'email' => $user->email,
             'foto_url' => $user->foto ? $user->foto_url : null,
             'activo' => (bool) $user->activo,
-            'bloqueado' => (bool) $user->locked_at,
+            'bloqueado' => $user->estaBloqueado(),
             'force_password_change' => (bool) $user->force_password_change,
             'last_login_at' => $user->last_login_at?->toIso8601String(),
             'primary_role' => RoleCatalog::primaryRoleNameFor($roleNames),

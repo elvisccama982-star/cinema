@@ -138,27 +138,14 @@
     </section>
 
     {{-- Indicadores del día --}}
-    <section class="op-kpis">
-        <div class="op-card op-kpi">
-            <div class="op-kpi__top">Cobrado hoy por ti <span class="op-kpi__icon tone-primary"><i class="fas fa-coins"></i></span></div>
-            <div class="op-kpi__value">{{ $soles($hoy['monto']) }}</div>
-            <div class="op-kpi__foot">Ventas <b>{{ $soles($hoy['ventas_monto']) }}</b> · Servicios <b>{{ $soles($hoy['servicios_monto']) }}</b></div>
-        </div>
-        <a href="{{ route('alquileres.index') }}" class="op-card op-kpi">
-            <div class="op-kpi__top">Servicios hoy <span class="op-kpi__icon tone-info"><i class="fas fa-film"></i></span></div>
-            <div class="op-kpi__value">{{ $hoy['servicios'] }}</div>
-            <div class="op-kpi__foot">Registrados por ti</div>
-        </a>
-        <a href="{{ route('ventas.index') }}" class="op-card op-kpi">
-            <div class="op-kpi__top">Ventas hoy <span class="op-kpi__icon tone-success"><i class="fas fa-shopping-cart"></i></span></div>
-            <div class="op-kpi__value">{{ $hoy['ventas'] }}</div>
-            <div class="op-kpi__foot">Registradas por ti</div>
-        </a>
-        <a href="{{ route('alquileres.index') }}" class="op-card op-kpi">
-            <div class="op-kpi__top">Por cobrar <span class="op-kpi__icon {{ $serviciosPendientes + $ventasPendientes > 0 ? 'tone-warning' : 'tone-muted' }}"><i class="fas fa-hourglass-half"></i></span></div>
-            <div class="op-kpi__value">{{ $serviciosPendientes + $ventasPendientes }}</div>
-            <div class="op-kpi__foot"><b>{{ $serviciosPendientes }}</b> servicios · <b>{{ $ventasPendientes }}</b> ventas</div>
-        </a>
+    <section class="cc-grid">
+        <x-kpi-color color="teal" icono="fas fa-coins" etiqueta="Cobrado hoy por ti" :valor="$soles($hoy['monto'])"
+            :detalle="'Ventas ' . $soles($hoy['ventas_monto']) . ' · Servicios ' . $soles($hoy['servicios_monto'])" />
+        <x-kpi-color color="blue" icono="fas fa-film" etiqueta="Servicios hoy" :valor="$hoy['servicios']" detalle="Registrados por ti" :href="route('alquileres.index')" />
+        <x-kpi-color color="green" icono="fas fa-shopping-cart" etiqueta="Ventas hoy" :valor="$hoy['ventas']" detalle="Registradas por ti" :href="route('ventas.index')" />
+        <x-kpi-color :color="$serviciosPendientes + $ventasPendientes > 0 ? 'orange' : 'slate'" icono="fas fa-hourglass-half" etiqueta="Por cobrar"
+            :valor="$serviciosPendientes + $ventasPendientes"
+            :detalle="$serviciosPendientes . ' servicios · ' . $ventasPendientes . ' ventas'" :href="route('alquileres.index')" />
     </section>
 
     <div class="op-columns">

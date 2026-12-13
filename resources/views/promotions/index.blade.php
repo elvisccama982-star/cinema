@@ -44,17 +44,12 @@
     @endif
 
     {{-- Resumen --}}
-    <nav class="pr-stats" aria-label="Filtrar cupones">
+    <nav class="cc-grid cc-grid--auto" aria-label="Filtrar cupones">
         @foreach ($tarjetas as [$clave, $nombre, $valor, $color, $icono, $enlace])
-            @if ($enlace)
-                <a href="{{ route('promotions.index', array_merge($filtrosBase, $clave === 'all' ? [] : ['status' => $clave])) }}" class="pr-stat pr-stat--link {{ $status === $clave ? 'is-active' : '' }}" @if ($status === $clave) aria-current="true" @endif>
-            @else
-                <div class="pr-stat">
-            @endif
-                <span class="pr-sq pr-sq--{{ $valor === 0 ? 'gray' : $color }}"><i class="bi {{ $icono }}"></i></span>
-                <strong>{{ number_format($valor) }}</strong>
-                <small>{{ $nombre }}</small>
-            @if ($enlace)</a>@else</div>@endif
+            <x-kpi-color :color="$valor === 0 ? 'slate' : $color" :icono="'bi ' . $icono" :etiqueta="$nombre" :valor="number_format($valor)"
+                :href="$enlace ? route('promotions.index', array_merge($filtrosBase, $clave === 'all' ? [] : ['status' => $clave])) : null"
+                :enlace="$status === $clave ? 'Viendo' : 'Filtrar'"
+                :class="$enlace && $status === $clave ? 'is-active' : ''" />
         @endforeach
     </nav>
 

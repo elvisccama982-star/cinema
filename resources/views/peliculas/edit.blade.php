@@ -7,286 +7,302 @@
 @stop
 
 @section('content')
+@php
+    $mostrarEnEstrenos = session()->hasOldInput() ? (bool) old('mostrar_en_estrenos') : (bool) $pelicula->mostrar_en_estrenos;
+    $formatos = collect(['BLU-RAY', 'DVD', '4K UHD']);
+    $formatoActual = (string) old('formato', $pelicula->formato);
+    if ($formatoActual !== '' && ! $formatos->contains($formatoActual)) {
+        $formatos->push($formatoActual);
+    }
+    $vecesAlquilada = $pelicula->alquileres()->count();
+    $estadoOperativo = $pelicula->estado_operativo;
+    $posterActual = $pelicula->imagen_estreno ? $pelicula->imagen_estreno_url : null;
+@endphp
 <style>
-    /* Tipografía y Encabezado */
-    .uc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-    .uc-kicker { display: inline-flex; align-items: center; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #3b82f6; margin-bottom: 0.5rem; }
-    .uc-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; color: var(--hp-ink); }
-    .uc-subtitle { color: var(--hp-muted); font-size: 0.95rem; }
-    .uc-back-btn { border-radius: 10px; font-weight: 600; border: 1px solid var(--hp-border); color: var(--hp-muted); background: var(--hp-surface); transition: all 0.2s; }
-    .uc-back-btn:hover { background: var(--hp-surface-2); color: var(--hp-ink); border-color: var(--hp-border); }
+    .ue { padding: 18px 24px 0; }
+    .ue-cabecera { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .ue-volver { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--hp-muted) !important; font-size: .82rem; font-weight: 600; }
+    .ue-volver:hover { color: var(--hp-primary) !important; text-decoration: none; }
+    .ue-cabecera h1 { margin: 0; color: var(--hp-ink); font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+    .ue-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; color: var(--hp-muted); font-size: .84rem; }
+    .ue-estado { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: .74rem; font-weight: 700; }
+    .ue-estado--disponible { background: var(--hp-success-soft); color: var(--hp-success); }
+    .ue-estado--alquilada { background: var(--hp-warning-soft); color: var(--hp-warning); }
+    .ue-estado--proxima_a_estrenar { background: var(--hp-info-soft); color: var(--hp-info); }
 
-    /* Layout principal */
-    .uc-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(360px, 1fr); gap: 1.5rem; align-items: start; }
-    .uc-stack { display: grid; gap: 1.5rem; }
-    .sticky-column { position: sticky; top: 1.5rem; }
+    .ue-aviso { display: flex; gap: 10px; margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; font-size: .86rem; font-weight: 500; }
+    .ue-aviso ul { margin: 0; padding-left: 16px; }
+    .ue-aviso--error { background: var(--hp-danger-soft); color: var(--hp-danger); }
+    .ue-aviso--info { background: var(--hp-warning-soft); color: var(--hp-warning); }
 
-    /* Tarjetas base */
-    .uc-card { border: none; border-radius: 16px; background: var(--hp-surface); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -2px rgba(0,0,0,0.025); overflow: hidden; border: 1px solid var(--hp-border); }
-    .uc-card-head { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--hp-border); display: flex; justify-content: space-between; align-items: center; background: var(--hp-surface); }
-    .uc-card-title { margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--hp-ink); display: flex; align-items: center; gap: 0.5rem; }
-    .uc-card-subtitle { margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--hp-muted); }
-    .uc-card-body { padding: 1.5rem; }
+    .ue-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+    .ue-columna { display: grid; gap: 16px; min-width: 0; }
+    .ue-lateral { position: sticky; top: 84px; }
 
-    /* Formulario de datos */
-    .form-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1.25rem; }
-    .form-col-12 { grid-column: span 12; }
-    .form-col-6 { grid-column: span 6; }
-    .form-col-4 { grid-column: span 4; }
-    .form-col-3 { grid-column: span 3; }
-    
-    .u-label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--hp-muted); margin-bottom: 0.5rem; }
-    .u-control { min-height: 46px; border-radius: 10px; border: 1px solid var(--hp-border); background-color: var(--hp-surface-2); font-size: 0.95rem; color: var(--hp-ink); transition: all 0.2s; box-shadow: none; }
-    .u-control:focus { background-color: var(--hp-surface); border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
-    textarea.u-control { min-height: auto; padding: 0.75rem; }
-    .u-help { margin-top: 0.35rem; font-size: 0.75rem; color: var(--hp-muted); }
+    .ue-tarjeta { border: 1px solid var(--hp-border); border-radius: 16px; background: var(--hp-surface); box-shadow: var(--hp-shadow); }
+    .ue-tarjeta__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--hp-border); }
+    .ue-tarjeta__cabeza h2 { margin: 0; color: var(--hp-ink); font-size: 1rem; font-weight: 800; }
+    .ue-tarjeta__cuerpo { padding: 18px; }
 
-    /* Toggle Switch Personalizado */
-    .custom-switch-lg { padding-left: 3rem; margin-bottom: 1rem; }
-    .custom-switch-lg .custom-control-label::before { top: -0.1rem; left: -3rem; width: 2.5rem; height: 1.35rem; border-radius: 2rem; border-color: var(--hp-border); background-color: var(--hp-surface-2); }
-    .custom-switch-lg .custom-control-label::after { top: 0.08rem; left: -2.8rem; width: 1rem; height: 1rem; border-radius: 50%; }
-    .custom-switch-lg .custom-control-input:checked ~ .custom-control-label::before { background-color: #3b82f6; border-color: #3b82f6; }
-    .custom-switch-lg .custom-control-input:checked ~ .custom-control-label::after { transform: translateX(1.15rem); }
-    .custom-switch-lg .custom-control-label { font-weight: 700; color: var(--hp-ink); cursor: pointer; user-select: none; font-size: 1.05rem; }
+    .ue-campos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+    .ue-campo { grid-column: span 2; min-width: 0; }
+    .ue-campo--completo { grid-column: 1 / -1; }
+    .ue-campo--mitad { grid-column: span 3; }
+    .ue-etiqueta { display: block; margin-bottom: 5px; color: var(--hp-ink); font-size: .8rem; font-weight: 700; }
+    .ue-ayuda { display: block; margin-top: 5px; color: var(--hp-muted); font-size: .76rem; }
+    .ue .form-control { min-height: 42px; border: 1px solid var(--hp-border); border-radius: 10px; background: var(--hp-control-bg); color: var(--hp-ink); box-shadow: none; font-size: .9rem; }
+    .ue .form-control:focus { border-color: var(--hp-primary); background: var(--hp-surface); box-shadow: var(--hp-focus); }
+    .ue .form-control.is-invalid { border-color: var(--hp-danger); }
+    .ue textarea.form-control { padding: 10px 12px; resize: vertical; }
+    .ue input[type="file"].form-control { padding: 8px; }
 
-    /* Botones y Acciones */
-    .btn-action { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.85rem; padding: 0.5rem 1rem; border-radius: 8px; transition: all 0.2s; }
-    .btn-tmdb { background: #f0f9ff; color: var(--hp-info); border: 1px solid #bae6fd; }
-    .btn-tmdb:hover { background: var(--hp-info-soft); color: #075985; border-color: #7dd3fc; }
-    
-    .btn-save { min-height: 48px; border-radius: 12px; padding: 0 1.5rem; font-weight: 700; font-size: 0.95rem; display: inline-flex; align-items: center; gap: 0.5rem; background: #10b981; border: none; color: white; box-shadow: 0 4px 6px -1px rgba(16,185,129,0.3); width: 100%; justify-content: center; }
-    .btn-save:hover { background: #059669; transform: translateY(-1px); box-shadow: 0 6px 8px -1px rgba(16,185,129,0.4); color: white; }
+    .ue-fila-titulo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .ue-fila-titulo .ue-etiqueta { margin: 0; }
+    .ue-enlace-accion { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--hp-primary); font-size: .78rem; font-weight: 700; cursor: pointer; }
+    .ue-enlace-accion:hover { text-decoration: underline; }
+    .ue-enlace-accion:disabled { opacity: .6; cursor: default; text-decoration: none; }
 
-    /* Dropzone (Poster) */
-    .poster-dropzone {
-        border: 2px dashed var(--hp-border); border-radius: 16px; background: var(--hp-surface-2); overflow: hidden;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        min-height: 460px; transition: all 0.2s ease; position: relative; cursor: pointer;
+    .ue-interruptor { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin: 0; cursor: pointer; }
+    .ue-interruptor strong { display: block; color: var(--hp-ink); font-size: .9rem; }
+    .ue-interruptor small { color: var(--hp-muted); font-size: .78rem; font-weight: 400; }
+    .ue-interruptor input { position: absolute; opacity: 0; }
+    .ue-interruptor__pista { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--hp-border); transition: background-color 160ms; }
+    .ue-interruptor__pista::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform 160ms; }
+    .ue-interruptor input:checked + .ue-interruptor__pista { background: var(--hp-primary); }
+    .ue-interruptor input:checked + .ue-interruptor__pista::after { transform: translateX(18px); }
+    .ue-interruptor input:focus-visible + .ue-interruptor__pista { outline: 2px solid var(--hp-primary); outline-offset: 2px; }
+
+    .ue-estrenos { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hp-border); }
+    .ue-separador { display: flex; align-items: center; gap: 10px; color: var(--hp-muted); font-size: .76rem; font-weight: 600; }
+    .ue-separador::before, .ue-separador::after { content: ""; flex: 1; height: 1px; background: var(--hp-border); }
+    .ue-boton { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 16px; border: 1px solid var(--hp-border); border-radius: 10px; background: var(--hp-surface); color: var(--hp-ink); font-size: .86rem; font-weight: 700; cursor: pointer; }
+    .ue-boton:hover { border-color: var(--hp-primary); color: var(--hp-primary); text-decoration: none; }
+    .ue-boton:disabled { opacity: .6; cursor: default; }
+    .ue-boton--ancho { width: 100%; }
+    .ue-feedback { margin-top: 6px; font-size: .78rem; }
+    .ue-feedback.is-muted { color: var(--hp-muted); }
+    .ue-feedback.is-success { color: var(--hp-success); }
+    .ue-feedback.is-warning { color: var(--hp-warning); }
+    .ue-feedback.is-danger { color: var(--hp-danger); }
+
+    .ue-sugerencias { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+    .ue-sugerencia { overflow: hidden; padding: 0; border: 1px solid var(--hp-border); border-radius: 12px; background: var(--hp-surface); color: var(--hp-ink); text-align: left; cursor: pointer; }
+    .ue-sugerencia:hover, .ue-sugerencia.is-elegida { border-color: var(--hp-primary); box-shadow: 0 0 0 2px var(--hp-primary); }
+    .ue-sugerencia img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--hp-surface-2); }
+    .ue-sugerencia span { display: block; overflow: hidden; padding: 6px 8px; font-size: .74rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+    .ue-quitar { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--hp-danger); font-size: .84rem; font-weight: 600; cursor: pointer; }
+    .ue-quitar input { width: 16px; height: 16px; accent-color: var(--hp-danger); }
+
+    .ue-poster { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 2 / 3; max-height: min(420px, 56vh); overflow: hidden; border: 2px dashed var(--hp-border); border-radius: 14px; background: var(--hp-surface-2); outline: 0; cursor: pointer; }
+    .ue-poster:hover, .ue-poster:focus-visible, .ue-poster.is-encima { border-color: var(--hp-primary); }
+    .ue-poster.tiene-imagen { border-style: solid; }
+    .ue-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .ue-poster__vacio { padding: 16px; color: var(--hp-muted); font-size: .8rem; text-align: center; }
+    .ue-poster__vacio i { display: block; margin-bottom: 8px; color: var(--hp-primary); font-size: 1.6rem; }
+    .ue-poster__vacio strong { display: block; color: var(--hp-ink); font-size: .86rem; }
+    .ue-vista__titulo { margin-top: 10px; color: var(--hp-ink); font-size: .92rem; font-weight: 800; overflow-wrap: anywhere; }
+    .ue-vista__datos { color: var(--hp-muted); font-size: .78rem; }
+    .ue-vista__enlaces { display: flex; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hp-border); font-size: .78rem; font-weight: 600; }
+    .ue-vista__enlaces a { color: var(--hp-primary) !important; }
+
+    .ue-barra { position: sticky; z-index: 20; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 16px -24px 0; padding: 12px 24px; border-top: 1px solid var(--hp-border); background: color-mix(in srgb, var(--hp-surface) 94%, transparent); backdrop-filter: blur(12px); }
+    .ue-barra__estado { margin-right: auto; color: var(--hp-muted); font-size: .82rem; }
+    .ue-barra__estado.is-pendiente { color: var(--hp-warning); font-weight: 700; }
+    body.hp-app-shell .hp-main .ue-guardar { min-height: 42px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--hp-primary); color: #fff !important; font-size: .88rem; font-weight: 700; cursor: pointer; }
+    body.hp-app-shell .hp-main .ue-guardar:hover { filter: brightness(.95); }
+    body.hp-app-shell .hp-main .ue-guardar:disabled { opacity: .65; cursor: default; }
+
+    @media (max-width: 1099.98px) {
+        .ue-rejilla { grid-template-columns: 1fr; }
+        .ue-lateral { position: static; order: -1; }
+        .ue-poster { width: min(220px, 60%); margin: 0 auto; }
+        .ue-vista__titulo, .ue-vista__datos { text-align: center; }
+        .ue-vista__enlaces { justify-content: center; }
     }
-    .poster-dropzone:hover, .poster-dropzone.border-success { border-color: #3b82f6; background: var(--hp-info-soft); }
-    .poster-dropzone img { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 10; border-radius: 14px; }
-    .poster-dropzone .empty-state { z-index: 5; text-align: center; padding: 2rem; color: var(--hp-muted); }
-    .poster-dropzone .empty-state i { color: var(--hp-muted); margin-bottom: 1rem; transition: transform 0.3s; }
-    .poster-dropzone:hover .empty-state i { transform: scale(1.1); color: #3b82f6; }
-    
-    /* Sugerencias TMDb */
-    .poster-suggestion-card { transition: all 0.2s; background: var(--hp-surface); }
-    .poster-suggestion-card:hover { transform: translateY(-3px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); border-color: #3b82f6 !important; }
-    
-    /* Badges */
-    .status-badge { display: inline-block; padding: 0.35rem 0.75rem; border-radius: 20px; font-size: 0.8rem; font-weight: 700; background: var(--hp-surface-2); color: var(--hp-muted); }
-    .status-badge.active { background: var(--hp-success-soft); color: var(--hp-success); }
 
-    /* Responsive */
-    @media (max-width: 1024px) { 
-        .uc-grid { grid-template-columns: 1fr; } 
-        .sticky-column { position: static; } 
-        .form-col-6, .form-col-4, .form-col-3 { grid-column: span 12; }
-        .poster-dropzone { min-height: 500px; }
+    @media (max-width: 575.98px) {
+        .ue { padding: 12px 12px 0; }
+        .ue-campo, .ue-campo--mitad { grid-column: 1 / -1; }
+        .ue-barra { margin: 14px -12px 0; padding: 10px 12px; }
+        .ue-barra__estado { display: none; }
+        .ue-barra > * { flex: 1; text-align: center; }
+        body.hp-app-shell .hp-main .ue-guardar { flex: 1.4; padding: 0 10px; white-space: nowrap; }
     }
-    @media (min-width: 769px) and (max-width: 1024px) {
-        .form-col-6 { grid-column: span 6; }
-        .form-col-4 { grid-column: span 4; }
-        .form-col-3 { grid-column: span 3; }
+
+    @media (pointer: coarse) {
+        .ue .form-control, .ue-boton, body.hp-app-shell .hp-main .ue-guardar { min-height: 46px; }
     }
 </style>
 
-<div class="container-fluid px-0">
+<div class="ue">
     <form action="{{ route('peliculas.update', $pelicula) }}" method="POST" enctype="multipart/form-data" id="movieUpdateForm">
         @csrf
         @method('PUT')
 
-        <div class="uc-grid">
-            
-            <!-- COLUMNA IZQUIERDA: Formularios -->
-            <div class="uc-stack">
-                
-                <!-- Tarjeta 1: Ficha Técnica -->
-                <div class="uc-card shadow-sm">
-                    <div class="uc-card-head">
-                        <div>
-                            <h3 class="uc-card-title"><i class="fas fa-info-circle text-primary"></i> Ficha Técnica</h3>
-                            <p class="uc-card-subtitle">Datos generales de la película y clasificación.</p>
-                        </div>
-                    </div>
-                    
-                    <div class="uc-card-body">
-                        <div class="form-grid">
-                            
-                            <div class="form-col-6">
-                                <label for="titulo" class="u-label">Título de la película</label>
-                                <input type="text" class="form-control u-control @error('titulo') is-invalid @enderror" id="titulo" name="titulo" value="{{ old('titulo', $pelicula->titulo) }}" required>
-                                @error('titulo')<div class="invalid-feedback">{{ $message }}</div>@enderror
+        <div class="ue-cabecera">
+            <div>
+                <a href="{{ route('peliculas.index') }}" class="ue-volver"><i class="fas fa-arrow-left" aria-hidden="true"></i> Películas</a>
+                <h1>{{ $pelicula->titulo }}</h1>
+                <div class="ue-meta">
+                    <span class="ue-estado ue-estado--{{ $estadoOperativo }}">{{ $estadoOperativo === 'alquilada' ? 'En función' : $pelicula->estado_operativo_label }}</span>
+                    <span>#{{ $pelicula->id }} · {{ $vecesAlquilada === 1 ? 'Alquilada 1 vez' : 'Alquilada ' . $vecesAlquilada . ' veces' }}</span>
+                </div>
+            </div>
+            <a href="{{ route('peliculas.show', $pelicula) }}" class="ue-boton"><i class="fas fa-eye" aria-hidden="true"></i> Ver detalle</a>
+        </div>
+
+        @if ($errors->any())
+            <div class="ue-aviso ue-aviso--error" role="alert">
+                <i class="fas fa-exclamation-circle mt-1" aria-hidden="true"></i>
+                <div>
+                    <strong>No se guardó. Revisa esto:</strong>
+                    <ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+                </div>
+            </div>
+        @endif
+
+        @if ($estadoOperativo === 'alquilada')
+            <div class="ue-aviso ue-aviso--info" role="status">
+                <i class="fas fa-play-circle mt-1" aria-hidden="true"></i>
+                <div>Esta película está en función ahora mismo. Los cambios también se verán en ese servicio.</div>
+            </div>
+        @endif
+
+        <div class="ue-rejilla">
+            <div class="ue-columna">
+                <section class="ue-tarjeta">
+                    <div class="ue-tarjeta__cabeza"><h2>Datos de la película</h2></div>
+                    <div class="ue-tarjeta__cuerpo">
+                        <div class="ue-campos">
+                            <div class="ue-campo ue-campo--completo">
+                                <label for="titulo" class="ue-etiqueta">Título</label>
+                                <input type="text" class="form-control @error('titulo') is-invalid @enderror" id="titulo" name="titulo" value="{{ old('titulo', $pelicula->titulo) }}" maxlength="255" required>
                             </div>
 
-                            <div class="form-col-3">
-                                <label for="duracion" class="u-label">Duración (min)</label>
-                                <input type="number" min="1" class="form-control u-control @error('duracion') is-invalid @enderror" id="duracion" name="duracion" value="{{ old('duracion', $pelicula->duracion) }}" required>
-                                @error('duracion')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="ue-campo">
+                                <label for="duracion" class="ue-etiqueta">Duración en minutos</label>
+                                <input type="number" min="1" max="1000" class="form-control @error('duracion') is-invalid @enderror" id="duracion" name="duracion" value="{{ old('duracion', $pelicula->duracion) }}" required>
+                                <small class="ue-ayuda" id="duracionTexto" aria-live="polite"></small>
                             </div>
 
-                            <div class="form-col-3">
-                                <label for="orden_estreno" class="u-label">Orden (Estrenos)</label>
-                                <input type="number" min="1" max="999" class="form-control u-control @error('orden_estreno') is-invalid @enderror" id="orden_estreno" name="orden_estreno" value="{{ old('orden_estreno', $pelicula->orden_estreno) }}" placeholder="1">
-                                @error('orden_estreno')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-
-                            <div class="form-col-6">
-                                <label for="formato" class="u-label">Formato</label>
-                                <input type="text" class="form-control u-control @error('formato') is-invalid @enderror" id="formato" name="formato" value="{{ old('formato', $pelicula->formato) }}" placeholder="Ej. 2D Dob, 3D Sub" required>
-                                @error('formato')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-
-                            <div class="form-col-6">
-                                <label for="categoria_id" class="u-label">Categoría</label>
-                                <select id="categoria_id" name="categoria_id" class="form-control u-control @error('categoria_id') is-invalid @enderror" required>
-                                    @foreach ($categorias as $categoria)
-                                        <option value="{{ $categoria->id }}" {{ (string) old('categoria_id', $pelicula->categoria_id) === (string) $categoria->id ? 'selected' : '' }}>
-                                            {{ $categoria->nombre }}
-                                        </option>
+                            <div class="ue-campo">
+                                <label for="formato" class="ue-etiqueta">Formato</label>
+                                <select id="formato" name="formato" class="form-control @error('formato') is-invalid @enderror" required>
+                                    @foreach ($formatos as $formato)
+                                        <option value="{{ $formato }}" @selected($formatoActual === $formato)>{{ $formato }}</option>
                                     @endforeach
                                 </select>
-                                @error('categoria_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
 
+                            <div class="ue-campo">
+                                <label for="categoria_id" class="ue-etiqueta">Categoría</label>
+                                <select id="categoria_id" name="categoria_id" class="form-control @error('categoria_id') is-invalid @enderror" required>
+                                    @foreach ($categorias as $categoria)
+                                        <option value="{{ $categoria->id }}" @selected((string) old('categoria_id', $pelicula->categoria_id) === (string) $categoria->id)>{{ $categoria->nombre }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
 
-                            <div class="form-col-12 mt-2">
-                                <div class="d-flex justify-content-between align-items-end mb-2">
-                                    <label for="sinopsis" class="u-label mb-0">Sinopsis</label>
-                                    <button type="button" class="btn btn-action btn-tmdb" id="obtenerSinopsisBtn">
-                                        <i class="fas fa-magic"></i> Autocompletar con TMDb
-                                    </button>
+                            <div class="ue-campo ue-campo--completo">
+                                <div class="ue-fila-titulo">
+                                    <label for="sinopsis" class="ue-etiqueta">Sinopsis</label>
+                                    <button type="button" class="ue-enlace-accion" id="obtenerSinopsisBtn"><i class="fas fa-magic" aria-hidden="true"></i> <span>Buscar en TMDb</span></button>
                                 </div>
-                                <textarea id="sinopsis" name="sinopsis" rows="5" class="form-control u-control @error('sinopsis') is-invalid @enderror" placeholder="Escribe la sinopsis o presiona el botón para buscarla automáticamente basándose en el título...">{{ old('sinopsis', $pelicula->sinopsis) }}</textarea>
-                                @error('sinopsis')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                <div id="sinopsisFeedback" class="small text-muted mt-2 d-none"></div>
+                                <textarea id="sinopsis" name="sinopsis" rows="5" maxlength="5000" class="form-control @error('sinopsis') is-invalid @enderror" placeholder="Escribe la sinopsis o búscala con el título de la película.">{{ old('sinopsis', $pelicula->sinopsis) }}</textarea>
+                                <div id="sinopsisFeedback" class="ue-feedback" role="status" hidden></div>
                             </div>
-                            
                         </div>
                     </div>
-                </div>
+                </section>
 
-                <!-- Tarjeta 2: Configuración de Estrenos -->
-                <div class="uc-card shadow-sm">
-                    <div class="uc-card-head" style="background: var(--hp-surface-2);">
-                        <div>
-                            <h3 class="uc-card-title"><i class="fas fa-ticket-alt text-success"></i> Panel de Estrenos y Cartelera</h3>
-                            <p class="uc-card-subtitle">Administra cómo se ve esta película de cara al público.</p>
-                        </div>
-                        <div>
-                            <span class="status-badge {{ $pelicula->mostrar_en_estrenos ? 'active' : '' }}">
-                                {{ $pelicula->mostrar_en_estrenos ? 'Activo en TV/Web' : 'Oculto' }}
+                <section class="ue-tarjeta">
+                    <div class="ue-tarjeta__cabeza"><h2>Estrenos y pantalla TV</h2></div>
+                    <div class="ue-tarjeta__cuerpo">
+                        <label class="ue-interruptor" for="mostrar_en_estrenos">
+                            <span>
+                                <strong>Mostrar en estrenos</strong>
+                                <small>La película aparece para los clientes y en la pantalla TV. Necesita un póster.</small>
                             </span>
-                        </div>
-                    </div>
-                    
-                    <div class="uc-card-body">
-                        <div class="custom-control custom-switch custom-switch-lg">
-                            <input type="checkbox" class="custom-control-input" id="mostrar_en_estrenos" name="mostrar_en_estrenos" value="1" {{ old('mostrar_en_estrenos', $pelicula->mostrar_en_estrenos) ? 'checked' : '' }}>
-                            <label class="custom-control-label" for="mostrar_en_estrenos">Mostrar película en la vista de estrenos</label>
-                            <p class="u-help ml-2 mt-1">Activar esto permite que la película aparezca en las pantallas de clientes y en la web pública.</p>
-                        </div>
+                            <input type="checkbox" id="mostrar_en_estrenos" name="mostrar_en_estrenos" value="1" @checked($mostrarEnEstrenos)>
+                            <span class="ue-interruptor__pista" aria-hidden="true"></span>
+                        </label>
 
-                        <!-- Opciones dinámicas de póster -->
-                        <div id="estrenosFields" class="{{ old('mostrar_en_estrenos', $pelicula->mostrar_en_estrenos) ? '' : 'd-none' }} mt-4 pt-3 border-top">
-                            <div class="row">
-                                <div class="col-md-7">
-                                    <label for="imagen_estreno" class="u-label">Subir archivo de imagen (Póster)</label>
-                                    <input type="file" class="form-control u-control p-2 @error('imagen_estreno') is-invalid @enderror" id="imagen_estreno" name="imagen_estreno" accept="image/png,image/jpeg,image/jpg,image/webp">
-                                    @error('imagen_estreno')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-
-                                    <div class="mt-4">
-                                        <label for="imagen_estreno_url" class="u-label">O importar desde un enlace (URL)</label>
-                                        <div class="input-group">
-                                            <div class="input-group-prepend">
-                                                <span class="input-group-text bg-light border-right-0"><i class="fas fa-link text-muted"></i></span>
-                                            </div>
-                                            <input type="url" class="form-control u-control border-left-0 pl-0 @error('imagen_estreno_url') is-invalid @enderror" id="imagen_estreno_url" name="imagen_estreno_url" value="{{ old('imagen_estreno_url') }}" placeholder="https://ejemplo.com/poster.jpg">
-                                        </div>
-                                        <p class="u-help">Acepta enlace directo de imagen o la URL de una página para intentar extraerla.</p>
-                                        @error('imagen_estreno_url')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                    </div>
-                                    
-                                    @if ($pelicula->imagen_estreno)
-                                        <div class="custom-control custom-checkbox mt-4 p-3 bg-light rounded border">
-                                            <input type="checkbox" class="custom-control-input" id="eliminar_imagen_estreno" name="eliminar_imagen_estreno" value="1">
-                                            <label class="custom-control-label text-danger font-weight-bold" for="eliminar_imagen_estreno">Eliminar imagen actual del servidor</label>
-                                        </div>
-                                    @endif
+                        <div id="estrenosFields" class="ue-estrenos" @unless ($mostrarEnEstrenos) hidden @endunless>
+                            <div class="ue-campos">
+                                <div class="ue-campo ue-campo--completo">
+                                    <button type="button" class="ue-boton ue-boton--ancho" id="buscarPosterBtn"><i class="fas fa-search" aria-hidden="true"></i> <span>Buscar póster por título</span></button>
+                                    <div id="posterSearchFeedback" class="ue-feedback" role="status" hidden></div>
+                                    <div id="posterSuggestions" class="ue-sugerencias" hidden></div>
                                 </div>
-                                
-                                <div class="col-md-5 mt-4 mt-md-0 border-left pl-md-4">
-                                    <label class="u-label">Buscador Inteligente</label>
-                                    <p class="text-muted small mb-3">Deja que system busque el póster oficial por ti basándose en el título de la película.</p>
-                                    <button type="button" class="btn btn-action btn-tmdb w-100 justify-content-center py-2" id="buscarPosterBtn" style="font-size: 0.95rem;">
-                                        <i class="fas fa-search"></i> Buscar póster 
-                                    </button>
-                                    <div id="posterSearchFeedback" class="small text-muted mt-2 d-none text-center"></div>
+
+                                <div class="ue-campo ue-campo--completo ue-separador">o agrégalo tú</div>
+
+                                <div class="ue-campo ue-campo--mitad">
+                                    <label for="imagen_estreno" class="ue-etiqueta">Subir imagen</label>
+                                    <input type="file" class="form-control @error('imagen_estreno') is-invalid @enderror" id="imagen_estreno" name="imagen_estreno" accept="image/png,image/jpeg,image/webp">
+                                    <small class="ue-ayuda">JPG, PNG o WEBP, hasta 3 MB.</small>
+                                </div>
+
+                                <div class="ue-campo ue-campo--mitad">
+                                    <label for="imagen_estreno_url" class="ue-etiqueta">Pegar enlace</label>
+                                    <input type="url" class="form-control @error('imagen_estreno_url') is-invalid @enderror" id="imagen_estreno_url" name="imagen_estreno_url" value="{{ old('imagen_estreno_url') }}" placeholder="https://…">
+                                    <small class="ue-ayuda">De una imagen o de la página donde aparece.</small>
+                                </div>
+
+                                <div class="ue-campo">
+                                    <label for="orden_estreno" class="ue-etiqueta">Orden de aparición</label>
+                                    <input type="number" min="1" max="999" class="form-control @error('orden_estreno') is-invalid @enderror" id="orden_estreno" name="orden_estreno" value="{{ old('orden_estreno', $pelicula->orden_estreno) }}" placeholder="1">
+                                    <small class="ue-ayuda">El número menor sale primero.</small>
                                 </div>
                             </div>
 
-                            <!-- Contenedor de Sugerencias -->
-                            <div id="posterSuggestions" class="row mt-4 d-none"></div>
+                            @if ($pelicula->imagen_estreno)
+                                <label class="ue-quitar" for="eliminar_imagen_estreno">
+                                    <input type="checkbox" id="eliminar_imagen_estreno" name="eliminar_imagen_estreno" value="1" @checked(old('eliminar_imagen_estreno'))>
+                                    Quitar el póster actual
+                                </label>
+                            @endif
                         </div>
                     </div>
-                </div>
-
+                </section>
             </div>
 
-            <!-- COLUMNA DERECHA: Vista Previa y Guardar -->
-            <div class="sticky-column">
-                <div class="uc-card shadow-sm mb-4">
-                    <div class="uc-card-head">
-                        <div>
-                            <h3 class="uc-card-title"><i class="fas fa-eye text-primary"></i> Vista Previa</h3>
+            <aside class="ue-lateral">
+                <section class="ue-tarjeta">
+                    <div class="ue-tarjeta__cuerpo">
+                        <div id="estrenoDropZone" class="ue-poster {{ $posterActual ? 'tiene-imagen' : '' }}" tabindex="0" role="button" aria-label="Elegir póster: pulsa, arrastra una imagen o pégala con Ctrl+V">
+                            <img src="{{ $posterActual }}" id="estrenoPreview" alt="" @unless ($posterActual) hidden @endunless>
+                            <div id="estrenoPreviewEmpty" class="ue-poster__vacio" @if ($posterActual) hidden @endif>
+                                <i class="fas fa-image" aria-hidden="true"></i>
+                                <strong>Sin póster</strong>
+                                Pulsa para elegirlo, arrástralo aquí o pégalo con Ctrl+V.
+                            </div>
+                        </div>
+                        <div class="ue-vista__titulo" id="vistaTitulo">{{ old('titulo', $pelicula->titulo) }}</div>
+                        <div class="ue-vista__datos" id="vistaDatos"></div>
+                        <div class="ue-vista__enlaces">
+                            <a href="{{ route('peliculas.estrenos') }}" target="_blank" rel="noopener">Ver estrenos</a>
+                            <a href="{{ route('peliculas.estrenos-tv') }}" target="_blank" rel="noopener">Ver pantalla TV</a>
                         </div>
                     </div>
-                    <div class="uc-card-body p-3">
-                        <div id="estrenoDropZone" class="poster-dropzone" tabindex="0">
-                            <!-- Imagen de previsualización -->
-                            <img
-                                src="{{ old('imagen_estreno') ? '' : ($pelicula->imagen_estreno_url ?? '') }}"
-                                id="estrenoPreview"
-                                alt="Poster Preview"
-                                class="{{ $pelicula->imagen_estreno_url ? '' : 'd-none' }}"
-                            >
-                            <!-- Estado vacío -->
-                            <div id="estrenoPreviewEmpty" class="empty-state {{ $pelicula->imagen_estreno_url ? 'd-none' : '' }}">
-                                <i class="fas fa-cloud-upload-alt fa-3x"></i>
-                                <h5 class="font-weight-bold text-dark mb-1">Arrastra el póster aquí</h5>
-                                <p class="small mb-0">Puedes pegar (Ctrl+V) una imagen copiada, arrastrar un archivo, o soltar un enlace.</p>
-                            </div>
-                        </div>
+                </section>
+            </aside>
+        </div>
 
-                        <div class="bg-light rounded p-3 mt-3 small">
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="text-muted">Ruta Clientes:</span>
-                                <strong class="text-dark">/estrenos</strong>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span class="text-muted">Ruta Pantalla TV:</span>
-                                <strong class="text-dark">/estrenos-tv</strong>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Botón de Guardar -->
-                <button type="submit" class="btn btn-save" id="btnSubmitForm">
-                    <i class="fas fa-save fa-lg"></i> Guardar todos los cambios
-                </button>
-            </div>
-
+        <div class="ue-barra">
+            <span class="ue-barra__estado" id="estadoCambios" role="status">Sin cambios</span>
+            <a href="{{ route('peliculas.index') }}" class="ue-boton">Cancelar</a>
+            <button type="submit" class="ue-guardar" id="btnSubmitForm">Guardar cambios</button>
         </div>
     </form>
 </div>
 @stop
 
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            // Referencias del DOM originales
+            const form = document.getElementById('movieUpdateForm');
             const toggle = document.getElementById('mostrar_en_estrenos');
             const fields = document.getElementById('estrenosFields');
             const input = document.getElementById('imagen_estreno');
@@ -296,48 +312,76 @@
             const dropZone = document.getElementById('estrenoDropZone');
             const removeCheckbox = document.getElementById('eliminar_imagen_estreno');
             const titleInput = document.getElementById('titulo');
+            const durationInput = document.getElementById('duracion');
+            const durationText = document.getElementById('duracionTexto');
+            const formatInput = document.getElementById('formato');
+            const categoryInput = document.getElementById('categoria_id');
+            const viewTitle = document.getElementById('vistaTitulo');
+            const viewData = document.getElementById('vistaDatos');
             const searchButton = document.getElementById('buscarPosterBtn');
             const searchFeedback = document.getElementById('posterSearchFeedback');
             const searchSuggestions = document.getElementById('posterSuggestions');
             const synopsisInput = document.getElementById('sinopsis');
             const synopsisButton = document.getElementById('obtenerSinopsisBtn');
             const synopsisFeedback = document.getElementById('sinopsisFeedback');
+            const changesState = document.getElementById('estadoCambios');
+            const saveButton = document.getElementById('btnSubmitForm');
             const posterSearchUrl = @json(route('peliculas.poster-suggestions'));
+            const originalPoster = @json($posterActual);
+            let hasChanges = false;
+            let isSaving = false;
 
-            // Funciones originales
+            const markChanged = () => {
+                hasChanges = true;
+                changesState.textContent = 'Cambios sin guardar';
+                changesState.classList.add('is-pendiente');
+            };
+
             const syncFields = () => {
-                fields.classList.toggle('d-none', !toggle.checked);
+                fields.hidden = !toggle.checked;
+            };
+
+            // Lo que se ve al lado siempre coincide con lo que se va a guardar
+            const syncSummary = () => {
+                const minutes = parseInt(durationInput.value, 10) || 0;
+                const hours = Math.floor(minutes / 60);
+                const readable = minutes
+                    ? [hours ? hours + ' h' : '', minutes % 60 ? (minutes % 60) + ' min' : ''].filter(Boolean).join(' ')
+                    : '';
+
+                durationText.textContent = readable ? 'Equivale a ' + readable : '';
+                viewTitle.textContent = titleInput.value.trim() || 'Sin título';
+                viewData.textContent = [readable, formatInput.value, categoryInput.options[categoryInput.selectedIndex]?.text.trim()].filter(Boolean).join(' · ');
             };
 
             const showPreviewFromSrc = (src) => {
-                if (!src) {
-                    preview.classList.add('d-none');
-                    preview.removeAttribute('src');
-                    empty.classList.remove('d-none');
-                    return;
-                }
+                preview.hidden = !src;
+                empty.hidden = !!src;
+                dropZone.classList.toggle('tiene-imagen', !!src);
 
-                preview.src = src;
-                preview.classList.remove('d-none');
-                empty.classList.add('d-none');
-                if (removeCheckbox) {
-                    removeCheckbox.checked = false;
+                if (src) {
+                    preview.src = src;
+                } else {
+                    preview.removeAttribute('src');
                 }
             };
 
             const syncPreview = (file) => {
                 if (!file) {
-                    if (!preview.getAttribute('src')) {
-                        showPreviewFromSrc(null);
-                    }
+                    showPreviewFromSrc(urlInput.value.trim() || (removeCheckbox?.checked ? null : originalPoster));
                     return;
                 }
 
                 const reader = new FileReader();
-                reader.onload = (event) => {
-                    showPreviewFromSrc(event.target.result);
-                };
+                reader.onload = (event) => showPreviewFromSrc(event.target.result);
                 reader.readAsDataURL(file);
+            };
+
+            const useNewPoster = () => {
+                if (removeCheckbox) removeCheckbox.checked = false;
+                toggle.checked = true;
+                syncFields();
+                markChanged();
             };
 
             const setFileToInput = (file) => {
@@ -349,8 +393,7 @@
                 dataTransfer.items.add(file);
                 input.files = dataTransfer.files;
                 urlInput.value = '';
-                toggle.checked = true;
-                syncFields();
+                useNewPoster();
                 syncPreview(file);
                 return true;
             };
@@ -368,53 +411,34 @@
 
                 input.value = '';
                 urlInput.value = cleanUrl;
-                toggle.checked = true;
-                syncFields();
+                useNewPoster();
                 showPreviewFromSrc(cleanUrl);
                 return true;
             };
 
-            const highlightDropZone = (active) => {
-                if (!dropZone) return;
-                dropZone.classList.toggle('border-success', active);
+            const setFeedback = (element, message, tone = 'muted') => {
+                element.textContent = message;
+                element.className = 'ue-feedback is-' + tone;
+                element.hidden = !message;
             };
 
-            const setSearchFeedback = (message, tone = 'muted') => {
-                if (!searchFeedback) return;
-                searchFeedback.textContent = message;
-                searchFeedback.className = `small mt-2 text-${tone}`;
-                searchFeedback.classList.toggle('d-none', !message);
+            const setButtonBusy = (button, busy, text) => {
+                button.disabled = busy;
+                button.querySelector('span').textContent = text;
+                button.querySelector('i').className = busy ? 'fas fa-spinner fa-spin' : button.dataset.icon;
             };
-
-            const setSynopsisFeedback = (message, tone = 'muted') => {
-                if (!synopsisFeedback) return;
-                synopsisFeedback.textContent = message;
-                synopsisFeedback.className = `small mt-2 text-${tone}`;
-                synopsisFeedback.classList.toggle('d-none', !message);
-            };
-
-            const escapeHtml = (value) => String(value ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
 
             const clearPosterSuggestions = () => {
-                if (!searchSuggestions) return;
-                searchSuggestions.innerHTML = '';
-                searchSuggestions.classList.add('d-none');
+                searchSuggestions.replaceChildren();
+                searchSuggestions.hidden = true;
             };
 
             const fetchPosterSuggestions = async (query) => {
                 const response = await fetch(`${posterSearchUrl}?q=${encodeURIComponent(query)}`, {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 });
-
                 const payload = await response.json();
+
                 if (!response.ok) {
                     throw new Error(payload.message || 'No se pudieron obtener sugerencias.');
                 }
@@ -430,212 +454,218 @@
             };
 
             const applySynopsis = (value) => {
-                if (!synopsisInput) return;
                 synopsisInput.value = (value || '').trim();
-                synopsisInput.dispatchEvent(new Event('input', { bubbles: true }));
+                markChanged();
             };
 
             const renderPosterSuggestions = (items) => {
-                if (!searchSuggestions) return;
-
                 if (!items.length) {
                     clearPosterSuggestions();
-                    setSearchFeedback('No encontré pósters para ese título. Prueba con otro nombre.', 'warning');
+                    setFeedback(searchFeedback, 'No encontré pósteres para ese título. Prueba con otro nombre.', 'warning');
                     return;
                 }
 
-                // Diseño mejorado de las sugerencias
-                searchSuggestions.innerHTML = items.map((item) => `
-                    <div class="col-sm-6 col-md-4 mb-3">
-                        <button
-                            type="button"
-                            class="btn btn-light border w-100 text-left h-100 p-0 poster-suggestion-card rounded-lg overflow-hidden"
-                            data-image="${escapeHtml(item.image)}"
-                            data-overview="${escapeHtml(item.overview || '')}"
-                        >
-                            <img src="${escapeHtml(item.thumbnail || item.image)}" alt="${escapeHtml(item.title)}" class="w-100 bg-secondary" style="height:200px;object-fit:cover;">
-                            <div class="p-2">
-                                <div class="font-weight-bold text-dark small text-truncate" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
-                                <div class="text-muted" style="font-size:0.7rem;">Fuente: ${escapeHtml(item.source || 'Web')}</div>
-                            </div>
-                        </button>
-                    </div>
-                `).join('');
-                searchSuggestions.classList.remove('d-none');
-                setSearchFeedback(`${items.length} póster(s) encontrados. Haz clic en uno para seleccionarlo.`, 'success');
+                searchSuggestions.replaceChildren(...items.map((item) => {
+                    const button = document.createElement('button');
+                    const image = document.createElement('img');
+                    const label = document.createElement('span');
 
-                searchSuggestions.querySelectorAll('.poster-suggestion-card').forEach((button) => {
-                    button.addEventListener('click', function () {
-                        setUrlPreview(this.dataset.image || '');
-                        if ((this.dataset.overview || '').trim() !== '') {
-                            applySynopsis(this.dataset.overview);
-                            setSynopsisFeedback('Sinopsis actualizada desde la sugerencia.', 'success');
+                    button.type = 'button';
+                    button.className = 'ue-sugerencia';
+                    button.title = item.title || '';
+                    image.src = item.thumbnail || item.image;
+                    image.alt = '';
+                    image.loading = 'lazy';
+                    label.textContent = item.title || 'Póster';
+                    button.append(image, label);
+
+                    button.addEventListener('click', () => {
+                        searchSuggestions.querySelectorAll('.is-elegida').forEach((other) => other.classList.remove('is-elegida'));
+                        button.classList.add('is-elegida');
+                        setUrlPreview(item.image || '');
+                        setFeedback(searchFeedback, 'Póster elegido. Se aplicará al guardar.', 'success');
+
+                        // Nunca pisa una sinopsis que ya está escrita
+                        if (!synopsisInput.value.trim() && (item.overview || '').trim()) {
+                            applySynopsis(item.overview);
+                            setFeedback(synopsisFeedback, 'Sinopsis tomada del póster elegido.', 'success');
                         }
-                        setSearchFeedback('Póster seleccionado exitosamente.', 'success');
                     });
-                });
+
+                    return button;
+                }));
+                searchSuggestions.hidden = false;
+                setFeedback(searchFeedback, items.length === 1 ? 'Encontré 1 póster. Púlsalo para elegirlo.' : `Encontré ${items.length} pósteres. Pulsa uno para elegirlo.`, 'success');
             };
 
             const searchPosters = async () => {
-                const query = titleInput?.value?.trim() || '';
+                const query = titleInput.value.trim();
                 if (!query) {
                     clearPosterSuggestions();
-                    setSearchFeedback('Escribe el título de la película arriba primero.', 'warning');
-                    titleInput?.focus();
+                    setFeedback(searchFeedback, 'Primero escribe el título de la película.', 'warning');
+                    titleInput.focus();
                     return;
                 }
 
-                searchButton.disabled = true;
-                searchButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Buscando...';
+                setButtonBusy(searchButton, true, 'Buscando…');
                 clearPosterSuggestions();
-                setSearchFeedback(`Buscando en TMDb...`, 'muted');
+                setFeedback(searchFeedback, '');
 
                 try {
                     renderPosterSuggestions(await fetchPosterSuggestions(query));
                 } catch (error) {
-                    clearPosterSuggestions();
-                    setSearchFeedback(error.message || 'Error al conectar con TMDb.', 'danger');
+                    setFeedback(searchFeedback, error.message || 'No se pudo conectar con TMDb.', 'danger');
                 } finally {
-                    searchButton.disabled = false;
-                    searchButton.innerHTML = '<i class="fas fa-search"></i> Buscar póster en TMDb';
+                    setButtonBusy(searchButton, false, 'Buscar póster por título');
                 }
             };
 
             const fetchSynopsis = async () => {
-                const query = titleInput?.value?.trim() || '';
+                const query = titleInput.value.trim();
                 if (!query) {
-                    setSynopsisFeedback('Escribe el título de la película arriba primero.', 'warning');
-                    titleInput?.focus();
+                    setFeedback(synopsisFeedback, 'Primero escribe el título de la película.', 'warning');
+                    titleInput.focus();
                     return;
                 }
 
-                synopsisButton.disabled = true;
-                synopsisButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-                setSynopsisFeedback(`Buscando sinopsis...`, 'muted');
+                setButtonBusy(synopsisButton, true, 'Buscando…');
+                setFeedback(synopsisFeedback, '');
 
                 try {
-                    const items = await fetchPosterSuggestions(query);
-                    const candidate = findBestSynopsisCandidate(items, query);
+                    const candidate = findBestSynopsisCandidate(await fetchPosterSuggestions(query), query);
 
-                    if (!candidate || !(candidate.overview || '').trim()) {
-                        setSynopsisFeedback('TMDb no devolvió una sinopsis en español para este título.', 'warning');
+                    if (!candidate) {
+                        setFeedback(synopsisFeedback, 'TMDb no tiene una sinopsis en español para este título.', 'warning');
+                        return;
+                    }
+
+                    if (synopsisInput.value.trim() && !window.confirm('¿Reemplazar la sinopsis que ya está escrita?')) {
                         return;
                     }
 
                     applySynopsis(candidate.overview);
-                    setSynopsisFeedback(`¡Sinopsis autocompletada con éxito!`, 'success');
+                    setFeedback(synopsisFeedback, 'Sinopsis encontrada. Revísala antes de guardar.', 'success');
                 } catch (error) {
-                    setSynopsisFeedback(error.message || 'Error al obtener la sinopsis.', 'danger');
+                    setFeedback(synopsisFeedback, error.message || 'No se pudo obtener la sinopsis.', 'danger');
                 } finally {
-                    synopsisButton.disabled = false;
-                    synopsisButton.innerHTML = '<i class="fas fa-magic"></i> Autocompletar con TMDb';
+                    setButtonBusy(synopsisButton, false, 'Buscar en TMDb');
                 }
             };
 
-            // Event Listeners Originales
+            [searchButton, synopsisButton].forEach((button) => {
+                button.dataset.icon = button.querySelector('i').className;
+            });
+
             toggle.addEventListener('change', syncFields);
-            
+
             input.addEventListener('change', function () {
+                if (this.files?.length) {
+                    urlInput.value = '';
+                    useNewPoster();
+                }
                 syncPreview(this.files?.[0] || null);
             });
 
             urlInput.addEventListener('input', function () {
                 const value = this.value.trim();
-                if (!value || (!/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(value) && !value.startsWith('data:image/'))) {
-                    if (!input.files?.length && !preview.getAttribute('src')) {
-                        preview.classList.add('d-none');
-                        empty.classList.remove('d-none');
-                    }
-                    return;
-                }
+                syncPreview(input.files?.[0] || null);
 
-                preview.src = value;
-                preview.classList.remove('d-none');
-                empty.classList.add('d-none');
-                if (removeCheckbox) {
+                if (value && removeCheckbox) {
                     removeCheckbox.checked = false;
                 }
             });
 
-            ['dragenter', 'dragover'].forEach((eventName) => {
-                dropZone?.addEventListener(eventName, function (event) {
+            preview.addEventListener('error', () => showPreviewFromSrc(null));
+
+            dropZone.addEventListener('click', () => input.click());
+            dropZone.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    highlightDropZone(true);
+                    input.click();
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach((eventName) => {
+                dropZone.addEventListener(eventName, (event) => {
+                    event.preventDefault();
+                    dropZone.classList.add('is-encima');
                 });
             });
 
             ['dragleave', 'dragend', 'drop'].forEach((eventName) => {
-                dropZone?.addEventListener(eventName, function (event) {
+                dropZone.addEventListener(eventName, (event) => {
                     event.preventDefault();
-                    highlightDropZone(false);
+                    dropZone.classList.remove('is-encima');
                 });
             });
 
-            dropZone?.addEventListener('drop', function (event) {
-                const files = Array.from(event.dataTransfer?.files || []);
-                const imageFile = files.find((file) => file.type.startsWith('image/'));
+            dropZone.addEventListener('drop', (event) => {
+                const imageFile = Array.from(event.dataTransfer?.files || []).find((file) => file.type.startsWith('image/'));
                 if (imageFile && setFileToInput(imageFile)) {
                     return;
                 }
 
                 const html = event.dataTransfer?.getData('text/html') || '';
-                const uri = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || extractUrlFromHtml(html);
-                setUrlPreview(uri);
+                setUrlPreview(event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || extractUrlFromHtml(html));
             });
 
-            dropZone?.addEventListener('paste', function (event) {
-                const items = Array.from(event.clipboardData?.items || []);
-                const imageItem = items.find((item) => item.type.startsWith('image/'));
-                const imageFile = imageItem?.getAsFile();
+            // Pegar funciona en toda la pantalla, salvo mientras se escribe en un campo
+            document.addEventListener('paste', (event) => {
+                const target = event.target;
+                if (target !== dropZone && target?.matches?.('input, textarea, select')) {
+                    return;
+                }
 
+                const imageFile = Array.from(event.clipboardData?.items || []).find((item) => item.type.startsWith('image/'))?.getAsFile();
                 if (imageFile && setFileToInput(imageFile)) {
                     event.preventDefault();
                     return;
                 }
 
-                const pastedText = event.clipboardData?.getData('text/plain') || '';
-                if (pastedText) {
+                const pastedText = (event.clipboardData?.getData('text/plain') || '').trim();
+                if (/^https?:\/\//i.test(pastedText)) {
                     event.preventDefault();
                     setUrlPreview(pastedText);
                 }
             });
 
-            searchButton?.addEventListener('click', searchPosters);
-            synopsisButton?.addEventListener('click', fetchSynopsis);
+            searchButton.addEventListener('click', searchPosters);
+            synopsisButton.addEventListener('click', fetchSynopsis);
 
-            titleInput?.addEventListener('input', function () {
-                setSearchFeedback('', 'muted');
-                setSynopsisFeedback('', 'muted');
+            titleInput.addEventListener('input', () => {
+                setFeedback(searchFeedback, '');
+                setFeedback(synopsisFeedback, '');
                 clearPosterSuggestions();
             });
 
+            [titleInput, durationInput, formatInput, categoryInput].forEach((field) => field.addEventListener('input', syncSummary));
+            form.addEventListener('input', markChanged);
+            form.addEventListener('change', markChanged);
+
             removeCheckbox?.addEventListener('change', function () {
-                if (!this.checked) return;
-                showPreviewFromSrc(null);
+                if (this.checked) {
+                    input.value = '';
+                    urlInput.value = '';
+                }
+                syncPreview(null);
             });
 
             syncFields();
+            syncSummary();
+            syncPreview(null);
 
-            document.getElementById('movieUpdateForm').addEventListener('submit', function (e) {
-                e.preventDefault();
-                Swal.fire({
-                    title: '¿Guardar cambios?',
-                    text: 'Se actualizará la ficha de la película y su configuración de cartelera.',
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonColor: '#10b981',
-                    cancelButtonColor: '#94a3b8',
-                    confirmButtonText: 'Sí, guardar',
-                    cancelButtonText: 'Revisar de nuevo',
-                    customClass: {
-                        confirmButton: 'px-4 py-2 rounded-lg font-weight-bold',
-                        cancelButton: 'px-4 py-2 rounded-lg font-weight-bold'
-                    }
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        this.submit();
-                    }
-                });
+            // Avisa antes de salir sin guardar
+            window.addEventListener('beforeunload', (event) => {
+                if (hasChanges && !isSaving) {
+                    event.preventDefault();
+                    event.returnValue = '';
+                }
+            });
+
+            form.addEventListener('submit', () => {
+                isSaving = true;
+                saveButton.disabled = true;
+                saveButton.textContent = 'Guardando…';
             });
         });
     </script>

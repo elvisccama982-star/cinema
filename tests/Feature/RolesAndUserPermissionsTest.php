@@ -142,6 +142,59 @@ class RolesAndUserPermissionsTest extends TestCase
         $this->assertNull(session()->getOldInput('codigo_admin'));
     }
 
+    public function test_refusal_without_submitted_data_does_not_blank_the_form(): void
+    {
+        Role::findOrCreate('cajero', 'web');
+        Role::findOrCreate('especial', 'web');
+        $objetivo = User::factory()->create();
+        $objetivo->assignRole(['cajero', 'especial']);
+        $objetivo->givePermissionTo('cash.open');
+
+        $this->actingAs($this->superAdmin())
+            ->withSession(['error' => 'Algo se rechazó'])
+            ->get('/usuarios/permisos?user=' . $objetivo->id)
+            ->assertSee('value="especial" class="extra-role-checkbox" checked', false)
+            ->assertSee('value="cash.open" checked', false);
+    }
+
+    public function test_own_account_is_read_only_without_super_admin(): void
+    {
+        $gestor = $this->gestor();
+
+        $this->actingAs($gestor)
+            ->get('/usuarios/permisos?user=' . $gestor->id)
+            ->assertOk()
+            ->assertSee('solo otro administrador puede cambiarlos')
+            ->assertDontSee('name="codigo_admin"', false);
+    }
+
+    public function test_super_admin_can_still_edit_own_account(): void
+    {
+        $admin = $this->superAdmin();
+
+        $this->actingAs($admin)
+            ->get('/usuarios/permisos?user=' . $admin->id)
+            ->assertSee('name="codigo_admin"', false)
+            ->assertViewHas('soloLectura', false);
+    }
+
+    public function test_page_shows_account_status_and_what_changed(): void
+    {
+        Role::findOrCreate('cajero', 'web');
+        $objetivo = User::factory()->create();
+        $objetivo->forceFill(['two_factor_confirmed_at' => now()])->save();
+        $admin = $this->superAdmin();
+
+        $this->guardar($admin, $objetivo, ['direct_permissions' => ['cash.open']])->assertSessionHas('success');
+
+        $this->actingAs($admin)
+            ->get('/usuarios/permisos?user=' . $objetivo->id)
+            ->assertSee('Con Google Authenticator')
+            ->assertSee('Nunca ingresó')
+            ->assertSee('Sin rol → Cajero')
+            ->assertSee('1 permisos sumados, 0 quitados');
+    }
+
     public function test_unknown_role_in_the_filter_does_not_break_the_page(): void
     {
         $this->actingAs($this->superAdmin())->get('/usuarios/permisos?rol=noexiste')->assertOk();

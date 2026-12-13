@@ -91,26 +91,14 @@
                 <span><b class="dot dot--prd"></b> Productos {{ $pct($resumen['productos']) }}%</span>
             </div>
         </div>
-        <div class="rp-stat">
-            <span class="rp-sq rp-sq--blue"><i class="fas fa-film"></i></span>
-            <span class="rp-stat__value">S/ {{ number_format($resumen['servicios'], 2) }}</span>
-            <span class="rp-stat__label">{{ $resumen['n_servicios'] }} {{ $resumen['n_servicios'] === 1 ? 'servicio' : 'servicios' }}</span>
-        </div>
-        <div class="rp-stat">
-            <span class="rp-sq rp-sq--orange"><i class="fas fa-shopping-bag"></i></span>
-            <span class="rp-stat__value">S/ {{ number_format($resumen['productos'], 2) }}</span>
-            <span class="rp-stat__label">{{ $resumen['n_ventas'] }} {{ $resumen['n_ventas'] === 1 ? 'venta' : 'ventas' }} de productos</span>
-        </div>
-        <div class="rp-stat">
-            <span class="rp-sq rp-sq--purple"><i class="fas fa-receipt"></i></span>
-            <span class="rp-stat__value">S/ {{ number_format($resumen['promedio'], 2) }}</span>
-            <span class="rp-stat__label">Ticket promedio</span>
-        </div>
-        <div class="rp-stat">
-            <span class="rp-sq rp-sq--pink"><i class="fas fa-tags"></i></span>
-            <span class="rp-stat__value">S/ {{ number_format($resumen['descuentos'], 2) }}</span>
-            <span class="rp-stat__label">Descuentos · {{ $resumen['cortesias'] }} {{ $resumen['cortesias'] === 1 ? 'cortesía' : 'cortesías' }}</span>
-        </div>
+        <x-kpi-color color="blue" icono="fas fa-film" etiqueta="Servicios" :valor="'S/ ' . number_format($resumen['servicios'], 2)"
+            :detalle="$resumen['n_servicios'] . ($resumen['n_servicios'] === 1 ? ' servicio cobrado' : ' servicios cobrados')" />
+        <x-kpi-color color="orange" icono="fas fa-shopping-bag" etiqueta="Productos" :valor="'S/ ' . number_format($resumen['productos'], 2)"
+            :detalle="$resumen['n_ventas'] . ($resumen['n_ventas'] === 1 ? ' venta' : ' ventas') . ' de productos'" />
+        <x-kpi-color color="purple" icono="fas fa-receipt" etiqueta="Ticket promedio" :valor="'S/ ' . number_format($resumen['promedio'], 2)"
+            detalle="Por cobro del periodo" />
+        <x-kpi-color color="pink" icono="fas fa-tags" etiqueta="Descuentos" :valor="'S/ ' . number_format($resumen['descuentos'], 2)"
+            :detalle="$resumen['cortesias'] . ($resumen['cortesias'] === 1 ? ' cortesía' : ' cortesías')" />
     </section>
 
     <div class="rp-grid">

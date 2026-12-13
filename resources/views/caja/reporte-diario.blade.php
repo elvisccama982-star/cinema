@@ -357,46 +357,19 @@
 </div>
 
 {{-- Modal: enviar por correo --}}
-<div class="modal fade rd-modal" id="mailCashReportModal" tabindex="-1" role="dialog" aria-labelledby="mailCashReportTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
-        <div class="modal-content">
-            <form method="POST" action="{{ route('caja.reporte-diario.email') }}">
-                @csrf
-                <input type="hidden" name="fecha" value="{{ $fecha }}">
-
-                <div class="modal-header">
-                    <h5 class="modal-title" id="mailCashReportTitle"><i class="fas fa-paper-plane mr-2"></i>Enviar cuadre por correo</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
-                </div>
-
-                <div class="modal-body">
-                    <p class="small mb-3" style="color: var(--hp-muted);">
-                        Se enviará el cuadre del <strong style="color: var(--hp-ink);">{{ $dia->format('d/m/Y') }}</strong> con el PDF adjunto.
-                        <a href="{{ route('caja.reporte-diario.vista-correo', ['fecha' => $fecha]) }}" target="_blank" rel="noopener">Ver cómo se verá</a>
-                    </p>
-                    <div class="rd-field">
-                        <label for="rd-destinatario">Correo destino</label>
-                        <input id="rd-destinatario" type="email" name="destinatario" value="{{ old('destinatario') }}" placeholder="correo@dominio.com" list="destinos-correo" autocomplete="off" required>
-                        @include('emails.partials.destinos', ['accion' => 'cash.daily_report_emailed'])
-                    </div>
-                    <div class="rd-field">
-                        <label for="rd-observacion">Nota (opcional)</label>
-                        <input id="rd-observacion" type="text" name="observacion" value="{{ old('observacion') }}" placeholder="Ej. revisar el faltante del turno noche" minlength="8" maxlength="255">
-                    </div>
-                    <div class="rd-field mb-0">
-                        <label for="rd-codigo">Código de administrador</label>
-                        <input id="rd-codigo" type="password" name="codigo_admin" placeholder="Código admin" autocomplete="off" required>
-                    </div>
-                </div>
-
-                <div class="modal-footer">
-                    <button type="button" class="rd-btn" data-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="rd-btn rd-btn--primary"><i class="fas fa-paper-plane"></i>Enviar correo</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+@include('emails.partials.ventana-envio', [
+    'id' => 'mailCashReportModal',
+    'titulo' => 'Enviar cuadre por correo',
+    'ruta' => route('caja.reporte-diario.email'),
+    'accion' => 'cash.daily_report_emailed',
+    'ocultos' => ['fecha' => $fecha],
+    'documento' => 'Cuadre de caja del ' . $dia->format('d/m/Y'),
+    'detalle' => 'Resumen del día y cada turno de caja',
+    'adjunto' => 'cuadre_caja_' . $dia->format('d-m-Y') . '.pdf',
+    'vistaPrevia' => route('caja.reporte-diario.vista-correo', ['fecha' => $fecha]),
+    'placeholderNota' => 'Ej. Revisar el faltante del turno noche',
+    'error' => session('error') || $errors->hasAny(['destinatario', 'codigo_admin', 'observacion']) ? (session('error') ?: $errors->first()) : null,
+])
 @stop
 
 @section('js')

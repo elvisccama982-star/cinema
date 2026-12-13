@@ -87,6 +87,7 @@ class UserPermissionController extends Controller
             'users' => $users,
             'selectedUser' => $selectedUser,
             'esPropiaCuenta' => $selectedUser?->id === $actor->id,
+            'soloLectura' => $selectedUser?->id === $actor->id && ! $actor->hasRole('super-admin'),
             'assignableRoles' => $assignableRoles,
             'rolePermissions' => $assignableRoles->mapWithKeys(fn (Role $role) => [
                 $role->name => RoleCatalog::normalizePermissions($role->permissions->pluck('name')->all()),
